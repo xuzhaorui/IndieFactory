@@ -1,11 +1,12 @@
 {
-  "schema": "indie-factory/dossier@1",
+  "schema": "indie-factory/dossier@2",
   "id": "mood-journal-1a2b3c",
   "name": "Mood Journal",
   "url": "https://example.com/mood",
   "source": "producthunt",
   "first_seen": "2026-12-03",
-  "stage": "researched",
+  "last_seen": "2026-12-10",
+  "stage": "experiment",
   "product": {
     "tagline": "AI mood journal that explains why you feel off",
     "category": "ai-emotion",
@@ -19,16 +20,35 @@
     ],
     "traction": {
       "votes": 412,
-      "comments": 38
+      "comments": 38,
+      "history": [
+        {
+          "date": "2026-12-03",
+          "votes": 120,
+          "comments": 9
+        },
+        {
+          "date": "2026-12-10",
+          "votes": 412,
+          "comments": 38
+        }
+      ]
     },
     "flags": [],
     "evidence": [
       {
-        "kind": "pricing-page",
-        "url": "https://example.com/pricing",
-        "quote": "$9/month, free plan limited to 3 entries per week",
+        "kind": "revenue",
+        "tier": "A",
+        "url": "https://x.com/example/status/123",
+        "quote": "three users replied they pay $9/mo and renewed twice",
         "observed_at": "2026-12-03",
-        "strength": "strong"
+        "revenue": {
+          "mrr_usd": 5400,
+          "cycle": "month",
+          "source": "founder thread + independent replies",
+          "trend": "growing",
+          "core_feature": true
+        }
       }
     ]
   },
@@ -38,18 +58,33 @@
         "platform": "xiaohongshu",
         "url": "https://www.xiaohongshu.com/explore/example1",
         "quote": "每次写完日记还是不知道自己在难过什么，有没有能分析情绪的",
-        "observed_at": "2026-12-03"
+        "observed_at": "2026-12-03",
+        "intent": "high"
       },
       {
         "platform": "wechat-search",
         "url": "https://example.com/wechat/example2",
         "quote": "情绪日记小程序 推荐",
-        "observed_at": "2026-12-03"
+        "observed_at": "2026-12-03",
+        "intent": "medium"
       },
       {
         "platform": "douyin",
         "url": "https://example.com/douyin/example3",
         "quote": "评论区追问在哪能测自己的情绪周期",
+        "observed_at": "2026-12-03",
+        "intent": "high"
+      }
+    ],
+    "willingness_to_pay": [
+      {
+        "url": "https://www.xiaohongshu.com/explore/example4",
+        "quote": "要是有小程序能出报告，9块9我买",
+        "observed_at": "2026-12-03"
+      },
+      {
+        "url": "https://www.xiaohongshu.com/explore/example5",
+        "quote": "年费也行，只要报告准",
         "observed_at": "2026-12-03"
       }
     ],
@@ -58,59 +93,116 @@
         "name": "某情绪日记",
         "url": "https://example.com/competitor-a",
         "pricing": "免费 + 19.9 元/月会员",
-        "gap": "只做记录，没有情绪归因和周期报告"
+        "gap": "只做记录，没有情绪归因和周期报告",
+        "free_alternative": "备忘录 + 微信收藏"
       },
       {
         "name": "某冥想 App",
         "url": "https://example.com/competitor-b",
         "pricing": "订阅制",
-        "gap": "内容是通用音频，不做个人情绪分析"
+        "gap": "通用音频，不做个人分析",
+        "free_alternative": "B 站冥想视频"
       }
     ],
     "localization": {
-      "wedge": "不做通用日记，只做「今天为什么烦」的三句话归因",
+      "wedge": "只做「今天为什么烦」的三句话归因",
       "paywall": "免费 3 次/周，会员解锁周期报告",
-      "distribution": "小红书情绪话题笔记 + 微信搜一搜「情绪日记」"
-    }
+      "distribution": "小红书情绪话题 + 微信搜一搜「情绪日记」"
+    },
+    "compliance": {
+      "status": "ok",
+      "note": "工具类，不做医疗诊断，AI 输出加标识"
+    },
+    "free_alternative_sufficient": false
+  },
+  "unit_economics": {
+    "price_cny": 9.9,
+    "paid_rate": 0.02,
+    "ai_cost_cny_per_active_month": 0.05,
+    "fixed_cost_cny_month": 30,
+    "platform_fee_rate": 0.006,
+    "refund_rate": 0.02,
+    "ad_ecpm_cny": 0,
+    "ad_impressions_per_active": 0,
+    "monthly_active_assumption": 1000,
+    "net_margin_cny": 112.88,
+    "computed_at": "2026-12-10"
+  },
+  "experiment": {
+    "result": "passed",
+    "channel": "xiaohongshu",
+    "started_at": "2026-12-04",
+    "ended_at": "2026-12-10",
+    "reach": 800,
+    "intent_signals": 14,
+    "price_accepts": 5,
+    "notes": "演示型笔记带来主要意向",
+    "evidence": [
+      {
+        "url": "https://xhs.example/post/1",
+        "quote": "9块9可以，什么时候上线",
+        "observed_at": "2026-12-06"
+      }
+    ]
   },
   "score": {
-    "rubric_version": "2026-12-01",
+    "rubric_version": "2026-12-03",
     "dimensions": {
-      "overseas_paid_proof": {
-        "score": 85,
-        "reason": "定价页 $9/mo 且付费墙真实，评论区 3 人自述已订阅"
-      },
       "china_demand": {
-        "score": 80,
-        "reason": "小红书 2 条明确求推荐，抖音评论追问，痛点同源"
+        "score": 90,
+        "reason": "三平台原声 + 两条明确价格接受",
+        "citations": [
+          "https://www.xiaohongshu.com/explore/example1",
+          "https://www.xiaohongshu.com/explore/example4"
+        ]
       },
       "acquisition": {
         "score": 85,
-        "reason": "情绪话题在小红书有现成流量，结果页适合截图分享"
+        "reason": "情绪话题有现成流量，结果卡片可分享",
+        "citations": [
+          "https://www.xiaohongshu.com/explore/example1"
+        ]
       },
       "margin": {
-        "score": 75,
-        "reason": "单次推理约 0.02 元，9.9 元会员覆盖成本"
+        "score": 80,
+        "reason": "净贡献 112.88 元/千活跃，敏感性两档为正",
+        "citations": [
+          "https://x.com/example/status/123"
+        ]
+      },
+      "overseas_paid_proof": {
+        "score": 85,
+        "reason": "三名独立用户自述付费并续费",
+        "citations": [
+          "https://x.com/example/status/123"
+        ]
       },
       "dev_cost": {
         "score": 85,
-        "reason": "单页输入 + 一次模型调用 + 结果页，1 天可交付"
+        "reason": "单页输入 + 一次调用 + 结果页，1 天",
+        "citations": [
+          "https://example.com/competitor-a"
+        ]
       },
       "retention": {
         "score": 80,
-        "reason": "每周多次记录，周期报告提供回访理由"
+        "reason": "每周记录，周期报告带来回访",
+        "citations": [
+          "https://example.com/competitor-b"
+        ]
       }
     },
-    "total": 82.0,
+    "total": 85.2,
     "verdict": "candidate",
     "blockers": [],
-    "computed_at": "2026-12-03"
+    "vetoes": [],
+    "computed_at": "2026-12-10"
   },
   "decision": {
     "status": "pending",
     "by": null,
     "at": null,
-    "note": "等人工确认是否开发"
+    "note": "等人工决定是否开发"
   },
   "history": [
     {
@@ -121,12 +213,27 @@
     {
       "at": "2026-12-03",
       "stage": "validated",
-      "note": "定价页与评论区付费证据"
+      "note": "A 级付费证据"
     },
     {
-      "at": "2026-12-03",
+      "at": "2026-12-04",
       "stage": "researched",
-      "note": "3 条需求信号 + 2 个竞品缺口"
+      "note": "3 信号 / 2 平台 / 2 付费意愿 / 2 竞品"
+    },
+    {
+      "at": "2026-12-04",
+      "stage": "scored",
+      "note": "85.2 candidate"
+    },
+    {
+      "at": "2026-12-04",
+      "stage": "experiment",
+      "note": "小红书 7 天实验"
+    },
+    {
+      "at": "2026-12-10",
+      "stage": "planned",
+      "note": "意向 14，价格接受 5"
     }
   ]
 }

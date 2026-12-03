@@ -70,8 +70,16 @@ def validate(store: Store) -> list[str]:
         errors.append("config/scoring.yaml: need 0 <= watch < candidate <= 100")
 
     gates = data.get("gates") or {}
-    if gates.get("min_evidence_strength") not in ("weak", "medium", "strong"):
-        errors.append("config/scoring.yaml: gates.min_evidence_strength must be weak|medium|strong")
+    if not isinstance(gates, dict):
+        errors.append("config/scoring.yaml: gates must be a mapping")
+    tiers = (data.get("evidence_tiers") or {}).get("pass") or []
+    if not tiers or any(str(t).upper() not in ("S", "A", "B", "C", "D") for t in tiers):
+        errors.append("config/scoring.yaml: evidence_tiers.pass must list S/A/B/C/D tiers")
+
+    experiment = data.get("experiment") or {}
+    for key in ("min_intent_signals", "min_price_accept_rate"):
+        if key not in experiment:
+            errors.append(f"config/scoring.yaml: experiment.{key} missing")
 
     for name in ("sources.yaml", "projects.yaml"):
         try:

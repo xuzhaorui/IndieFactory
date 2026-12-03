@@ -1,18 +1,23 @@
 name: new-product
-trigger: 人工确认某个 candidate 商机开始开发
-goal: 从 PRD 到上线首周数据，全程留痕
+trigger: 人工批准某个 candidate 商机
+goal: 需求实验到上线首周数据，全程留痕
 steps:
+  - id: experiment
+    skill: demand-experiment
+    duration: 7 days
+    output: experiment.result
+    gate: 意向 >= 10，价格接受率 >= 20%
   - id: prd
     skill: product-design
     output: products/<slug>/PRD.md
-    gate: 三问可答、合规四项有结论
+    gate: 实验通过、合规与支付可行性有结论
   - id: approve
-    action: 人工将 decision.status 置为 approved 并回复开工
+    action: 人工执行 decision，写理由
     gate: 未批准不得建仓
   - id: build
     skill: product-development
     output: 独立仓库可提审 MVP
-    gate: 核心链路与付费链路真机通过
+    gate: 核心链路、付费链路、熔断真机通过
   - id: register
     action: 在 config/projects.yaml 注册仓库、AppID、变现方式
   - id: release
@@ -25,5 +30,6 @@ steps:
     skill: business-review
     cadence: weekly
 gates:
-  - 任一 gate 未过，回退到上一阶段，不并行推进
+  - 任一 gate 未过，回退上一阶段，不并行推进
   - 同时在建产品不超过 2 个
+  - 实验失败不进入设计

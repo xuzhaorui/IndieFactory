@@ -1,5 +1,5 @@
-# 商机信息源。collect 只使用这里声明的入口。
-version: "2026-12-01"
+# 商机信息源清单。collect 只实现 api / rss / manual；ego 表示用 ego-browser 复用人话会话取证。
+version: "2026-12-03"
 
 producthunt:
   api: https://api.producthunt.com/v2/api/graphql
@@ -10,6 +10,48 @@ producthunt:
 
 manual:
   inbox: data/inbox
+
+catalog:
+  - name: Product Hunt
+    url: https://www.producthunt.com
+    mode: api
+    signal: 新品、需求、评论区付费讨论
+    command: python3 scripts/factory.py collect --source producthunt
+  - name: Product Hunt RSS
+    url: https://www.producthunt.com/feed
+    mode: rss
+    signal: 无需 token 的当日新品
+    command: python3 scripts/factory.py collect --source rss
+  - name: TrustMRR
+    url: https://trustmrr.com
+    mode: ego
+    signal: 已有收入的产品与 MRR 区间
+    command: ego-browser 登录后只读取证
+  - name: Indie Hackers
+    url: https://www.indiehackers.com
+    mode: ego
+    signal: 变现路径、涨价、失败复盘
+    command: ego-browser 只读
+  - name: X
+    url: https://x.com
+    mode: ego
+    signal: 创始人 MRR 截图、build in public
+    command: ego-browser 只读
+  - name: Reddit
+    url: https://www.reddit.com
+    mode: ego
+    signal: 未被满足的需求、替代方案抱怨
+    command: ego-browser 只读
+  - name: App Store
+    url: https://apps.apple.com
+    mode: ego
+    signal: 付费榜产品与差评
+    command: ego-browser 只读
+  - name: Manual exports
+    url: data/inbox
+    mode: manual
+    signal: 任意平台导出的 JSON
+    command: python3 scripts/factory.py collect --source manual
 
 # 关键词归类，命中即写入 product.category；全部未命中为 unknown
 category_hints:

@@ -7,27 +7,33 @@ steps:
     run: python3 scripts/factory.py collect --source producthunt --days 2 --limit 20
     artifact: data/opportunities/<today>.json
     fallback: python3 scripts/factory.py collect --source manual
+    note: 重复项会更新 traction 快照，用于判断增长趋势
   - id: triage
     skill: opportunity-discovery
     action: 按 SKILL.md 初筛，排除 excluded 标记，补齐 product.pricing
   - id: verify
     skill: revenue-validation
-    action: 对前 5 名补 product.evidence，只收 medium 以上证据，登录页面用 ego-browser 取证
+    action: 对前 5 名补 S/A 级证据，定价页只记 C 级
     artifact: data/opportunities/<id>.json
   - id: research
     skill: market-research
-    action: 对通过验证的前 3 名补 china.demand_signals、china.competitors、china.localization
+    action: 对通过验证的前 3 名补需求信号、付费意愿、竞品 gap、合规状态
     note: 小红书与微信搜一搜通过 ego-browser 在本人会话中检索
+  - id: economics
+    skill: unit-economics
+    action: 填 unit_economics，脚本计算净贡献
   - id: score
     skill: opportunity-scoring
-    run: python3 scripts/factory.py score --all
+    run: python3 scripts/factory.py score
     artifact: data/metrics/ranking-<today>.md
   - id: report
     action: 汇报 3 条推荐、每条最缺的证据、建议动作
 gates:
-  - 无 medium 付费证据不进调研
+  - 无 S/A 证据不进调研
+  - 需求信号去重后不足 3 条或不足 2 平台，不评分
   - 竞品 gap 为空不计分
-  - 当日产物必须落盘
+  - 合规 blocked 或单位经济为负，一票否决
 human_checkpoints:
-  - 是否开发：由人确认 decision.status
+  - 是否进入需求实验：由人确认
+  - 是否开发：由人 decision 批准
   - 是否投放：未验证付费前一律不投

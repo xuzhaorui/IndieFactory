@@ -1,11 +1,11 @@
 ---
 name: market-research
-description: 验证国内需求与竞争格局，产出需求信号、竞品缺口和本土化切入点
+description: 验证国内需求、付费意愿与竞争格局，产出可打分的证据
 ---
 
 # 国内市场调研
 
-目标：证明「国内有人要，且现有供给没做好」。两件事都要，缺一不可。
+目标：证明「国内有人要，而且愿意付钱，现有供给没做好」。三者缺一，不进入评分。
 
 ## 输入
 
@@ -17,72 +17,93 @@ description: 验证国内需求与竞争格局，产出需求信号、竞品缺�
 
 1. 先读 `skill://ego-browser` 并执行 `ego-browser skill`。
 2. 复用本人会话，只做定向检索，每次只取 3–5 条证据，不批量翻页。
-3. 遇到登录、验证码、异常风控：`task.handOff()` 交给本人，不换号、不绕。
-4. 只记录 URL + 原文短引用 + 日期；不导出评论、不存整页、不截图入库。
+3. 登录、验证码、异常风控：`task.handOff()` 交给本人，不换号、不绕。
+4. 只记录 URL + 原文短引用 + 日期；不导出评论、不存整页。
 
 ## 步骤
 
-1. 需求信号（至少 3 条，不同平台/不同用户）：
+1. 需求信号（闸门：≥3 条**去重 URL**，≥2 个平台）：
 
    ```bash
    python3 scripts/factory.py dossier add <id> china.demand_signals '{
      "platform": "xiaohongshu",
      "url": "https://www.xiaohongshu.com/explore/xxx",
-     "quote": "每次写完日记还是不知道自己在难过什么，有没有能分析情绪的",
+     "quote": "每次写完日记还是不知道自己在难过什么",
+     "observed_at": "2026-12-03",
+     "intent": "high"
+   }'
+   ```
+
+   `intent`：`high` 明确在找工具/求推荐，`medium` 有痛点无行动，`low` 只是讨论。
+   同一链接换个参数不算新信号，脚本会去重。
+
+2. 付费意愿（闸门：≥2 条去重 URL）：找「多少钱」「哪里买」「9.9 可以」「求链接」这类原文。
+
+   ```bash
+   python3 scripts/factory.py dossier add <id> china.willingness_to_pay '{
+     "url": "https://www.xiaohongshu.com/explore/yyy",
+     "quote": "要是有小程序能出报告，9块9我买",
      "observed_at": "2026-12-03"
    }'
    ```
 
-   平台取值：`xiaohongshu | wechat-search | douyin | bilibili | weibo | other`。
-   只记录**用户主动表达需求或抱怨**的原文；营销号转载不算。
-
-2. 竞品扫描（至少 2 个，含 1 个直接替代品）：
+3. 竞品（闸门：≥2 个，每个写 gap，含免费替代品）：
 
    ```bash
    python3 scripts/factory.py dossier add <id> china.competitors '{
      "name": "某情绪日记",
      "url": "小程序名或链接",
-     "pricing": "免费 + 19.9 元/月会员",
-     "gap": "只做记录，没有情绪归因和周期报告"
+     "pricing": "免费 + 19.9 元/月",
+     "gap": "只做记录，没有情绪归因和周期报告",
+     "free_alternative": "备忘录 + 微信收藏"
    }'
    ```
 
-   每个竞品必须写 `gap`，写不出 gap 说明还没找到切入角度。
+4. 判断免费替代品是否已经够用。若够用且没有明显差异化：
 
-3. 判断替代关系：用户现在用什么解决问题？微信收藏、备忘录、Excel、线下、其他小程序都算竞品。
+   ```bash
+   python3 scripts/factory.py dossier set <id> china.free_alternative_sufficient true
+   ```
 
-4. 写本土化假设（三项都要具体）：
+   这是一票否决，分数再高也不开发。
+
+5. 合规状态（闸门：必须查过）：
+
+   ```bash
+   python3 scripts/factory.py dossier set <id> china.compliance.status ok
+   python3 scripts/factory.py dossier set <id> china.compliance.note "工具类，不做医疗诊断"
+   ```
+
+   `blocked` 一票否决；`unknown` 不放行。涉及医疗、心理诊断、金融、教育资质时从严。
+
+6. 本土化假设（三项都要具体）：
 
    ```bash
    python3 scripts/factory.py dossier set <id> china.localization '{
-     "wedge": "不做通用日记，只做「今天为什么烦」的三句话归因",
+     "wedge": "只做「今天为什么烦」的三句话归因",
      "paywall": "免费 3 次/周，会员解锁周期报告",
-     "distribution": "小红书情绪话题笔记 + 微信搜一搜「情绪日记」"
+     "distribution": "小红书情绪话题 + 微信搜一搜「情绪日记」"
    }'
    ```
 
-5. 结论必须能回答三问：
-
-   - 国内用户的痛点与海外是否同源？不同源就降级或淘汰。
-   - 现有竞品是没做，还是做了没做好？后者才有机会。
-   - 我们的差异化是否一句话说得清？说不清就不要开发。
-
-6. 通过后：
+7. 通过后：
 
    ```bash
-   python3 scripts/factory.py dossier set <id> stage researched
+   python3 scripts/factory.py dossier advance <id> researched
    ```
 
 ## 禁止
 
-- 把「没搜到」当成「没有竞争」。搜不到通常是关键词不对。
-- 用百度指数/微信指数代替真实用户原声。
-- 只调研头部竞品，忽略免费替代品（备忘录、收藏、社群）。
-- 把海外结论直接平移，不验证国内付费习惯。
+- 把「没搜到」当成「没有竞争」；换关键词再搜。
+- 把点赞、收藏当成付费意愿。
+- 同一链接重复登记凑够 3 条。
+- 只调研头部竞品，忽略备忘录、收藏、表格、大厂免费功能。
+- 合规没查就写 ok。
 
 ## 完成标准
 
-- `china.demand_signals` ≥ 3，每条有 URL、原文、日期
-- `china.competitors` ≥ 2，每个有 `gap`
-- `china.localization` 三项齐全
-- 能用 100 字说清「谁、什么场景、为什么用我们、为什么付钱」
+- 需求信号 ≥3 条、≥2 平台，URL 去重
+- 付费意愿 ≥2 条，含价格或购买表达
+- 竞品 ≥2 个，每个有 gap，已判断免费替代品
+- 合规状态为 ok，且有依据
+- `localization` 三项齐全，100 字能说清差异化

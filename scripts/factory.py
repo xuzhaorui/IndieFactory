@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Indie Factory CLI: collect, dossier, score, status, check."""
+"""Indie Factory CLI: collect, dossier, decision, score, workflow, status, check."""
 
 from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
 from datetime import date
 from pathlib import Path
@@ -12,7 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from lib import collect as collect_mod  # noqa: E402
-from lib import config, dossiers, report, scoring  # noqa: E402
+from lib import config, dossiers, pipeline, report, scoring, yaml_lite  # noqa: E402
 from lib.store import Store  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -51,10 +52,11 @@ def cmd_collect(args) -> int:
         print(f"dry-run: {len(result['preview'])} record(s), nothing written")
         return 0
     print(f"created {len(result['created'])}: {', '.join(result['created']) or '-'}")
+    print(f"updated {len(result['updated'])} snapshot(s): {', '.join(result['updated']) or '-'}")
     if result["skipped"]:
         print(f"skipped {len(result['skipped'])} duplicate(s)")
         for item in result["skipped"]:
-            print(f"  - {item['name']} ({item['url']})")
+            print(f"  - {item['name']} ({item['url']}) updated={item['updated']}")
     print(f"batch: {result['batch']}")
     return 0
 
@@ -89,6 +91,11 @@ def cmd_dossier(args) -> int:
         store.save(dossier)
         print(f"{args.id}.{args.path} appended")
         return 0
+    if args.action == "advance":
+        dossier = store.load(args.id)
+        pipeline.advance(store, dossier, args.stage, config.rubric(store), args.today)
+        print(f"{args.id}: {args.stage}")
+        return 0
     if args.action == "show":
         print(json.dumps(store.load(args.id), ensure_ascii=False, indent=2))
         return 0
@@ -118,26 +125,71 @@ def _log(dossier: dict, path: str, today: str | None) -> None:
     )
 
 
+def cmd_decision(args) -> int:
+    store = _store(args)
+    dossier = store.load(args.id)
+    pipeline.decide(store, dossier, args.status, args.by, args.note, args.today)
+    print(f"{args.id}: decision={args.status} by {args.by}")
+    return 0
+
+
 def cmd_score(args) -> int:
     store = _store(args)
     rubric = config.rubric(store)
     today = args.today or date.today().isoformat()
-    only = args.ids or None
-    if not only and not args.all:
-        print("pass dossier ids or --all", file=sys.stderr)
-        return 2
-    try:
-        rows = scoring.score_all(store, rubric, today, only)
-    except FileNotFoundError as exc:
-        print(str(exc), file=sys.stderr)
-        return 1
+    rows = scoring.score_all(store, rubric, today)
     for path in report.write_views(store, rows, today):
         print(f"wrote {path}")
     candidates = [r for r in rows if r["verdict"] == "candidate"]
-    print(f"scored {len(rows)}: {len(candidates)} candidate(s)")
+    vetoed = [r for r in rows if r["vetoes"]]
+    print(f"scored {len(rows)}: {len(candidates)} candidate(s), {len(vetoed)} vetoed")
     for row in rows[:5]:
         total = "-" if row["total"] is None else f"{row['total']:.1f}"
         print(f"  {total:>5}  {row['verdict']:<9} {row['name'][:40]}")
+    return 0
+
+
+def cmd_sources(args) -> int:
+    store = _store(args)
+    for item in collect_mod.list_sources(store):
+        print(f"{item.get('mode', '?'):<6} {item.get('name', '?'):<22} {item.get('signal', '')}")
+        if item.get("command"):
+            print(f"       {item['command']}")
+    return 0
+
+
+def cmd_workflow(args) -> int:
+    store = _store(args)
+    if args.action == "list":
+        for path in sorted(store.workflows.glob("*.yaml")):
+            data = yaml_lite.load(path)
+            steps = data.get("steps") or []
+            print(f"{path.stem:<16} {str(data.get('cadence') or '-'):<8} {len(steps)} steps  {data.get('goal', '')}")
+        return 0
+
+    path = store.workflows / f"{args.name}.yaml"
+    if not path.exists():
+        print(f"no workflow: {args.name}", file=sys.stderr)
+        return 1
+    data = yaml_lite.load(path)
+    print(f"workflow {args.name}: {data.get('goal', '')}")
+    for step in data.get("steps") or []:
+        step_id = step.get("id", "?")
+        command = step.get("run")
+        if not command:
+            print(f"  skip {step_id}: {step.get('action') or step.get('note') or 'manual'}")
+            continue
+        print(f"  run  {step_id}: {command}")
+        if args.dry_run:
+            continue
+        result = subprocess.run(command, shell=True, cwd=str(store.root))
+        if result.returncode != 0:
+            print(f"step {step_id} failed with exit {result.returncode}", file=sys.stderr)
+            return result.returncode
+    if data.get("human_checkpoints"):
+        print("human checkpoints:")
+        for item in data["human_checkpoints"]:
+            print(f"  - {item}")
     return 0
 
 
@@ -149,11 +201,14 @@ def cmd_status(args) -> int:
         return 0
     stages: dict[str, int] = {}
     verdicts: dict[str, int] = {}
+    vetoed = 0
     for dossier in dossiers_all:
         stages[dossier.get("stage", "?")] = stages.get(dossier.get("stage", "?"), 0) + 1
         verdict = (dossier.get("score") or {}).get("verdict", "pending")
         verdicts[verdict] = verdicts.get(verdict, 0) + 1
-    print(f"档案 {len(dossiers_all)}")
+        if (dossier.get("score") or {}).get("vetoes"):
+            vetoed += 1
+    print(f"档案 {len(dossiers_all)} | 否决 {vetoed}")
     print("阶段 " + "  ".join(f"{k}={v}" for k, v in sorted(stages.items())))
     print("判定 " + "  ".join(f"{k}={v}" for k, v in sorted(verdicts.items())))
 
@@ -165,8 +220,7 @@ def cmd_status(args) -> int:
         score = dossier["score"]
         print(f"  {score['total']:>5.1f}  {score['verdict']:<9} {dossier['name'][:40]}  {dossier['id']}")
 
-    batches = sorted(store.opps.glob("*.json"))
-    dated = [p for p in batches if len(p.stem) == 10 and p.stem[4] == "-"]
+    dated = [p for p in sorted(store.opps.glob("*.json")) if len(p.stem) == 10 and p.stem[4] == "-"]
     if dated:
         print(f"最近批次 {dated[-1].stem}")
     return 0
@@ -175,21 +229,34 @@ def cmd_status(args) -> int:
 def cmd_check(args) -> int:
     store = _store(args)
     errors = config.validate(store)
-    dossiers_all = store.dossiers()
-    for dossier in dossiers_all:
+    rubric = config.rubric(store)
+    for dossier in store.dossiers():
         for error in dossiers.validate(dossier):
             errors.append(f"{dossier.get('id', '?')}: {error}")
-        if dossier.get("score", {}).get("total") is not None:
-            expected = scoring.evaluate(dossier, config.rubric(store))
-            stored = dossier["score"].get("total")
-            if expected["total"] is not None and abs(expected["total"] - float(stored)) > 0.05:
-                errors.append(f"{dossier['id']}: score drift, stored={stored} computed={expected['total']}")
+        expected = scoring.evaluate(dossier, rubric)
+        stored_total = (dossier.get("score") or {}).get("total")
+        if expected["total"] is not None and stored_total is not None:
+            if abs(expected["total"] - float(stored_total)) > 0.05:
+                errors.append(f"{dossier['id']}: score drift, stored={stored_total} computed={expected['total']}")
+        stored_verdict = (dossier.get("score") or {}).get("verdict")
+        if stored_verdict and stored_verdict != expected["verdict"]:
+            errors.append(f"{dossier['id']}: verdict drift, stored={stored_verdict} computed={expected['verdict']}")
+        stored_econ = (dossier.get("unit_economics") or {}).get("net_margin_cny")
+        if expected["econ"]["ok"] and stored_econ is not None:
+            if abs(expected["econ"]["net_margin_cny"] - float(stored_econ)) > 0.05:
+                errors.append(f"{dossier['id']}: unit economics drift")
+        if (dossier.get("decision") or {}).get("status") == "approved" and expected["verdict"] != "candidate":
+            errors.append(f"{dossier['id']}: approved but verdict is {expected['verdict']}")
+        if (dossier.get("decision") or {}).get("status") == "approved" and not str(
+            (dossier.get("decision") or {}).get("by") or ""
+        ).strip():
+            errors.append(f"{dossier['id']}: approved without a human --by record")
     if errors:
         print(f"{len(errors)} problem(s):")
         for error in errors:
             print(f"  - {error}")
         return 1
-    print(f"ok: {len(dossiers_all)} dossier(s), configs and workflows valid")
+    print(f"ok: {len(store.dossiers())} dossier(s), configs and workflows valid")
     return 0
 
 
@@ -225,6 +292,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_add.add_argument("path")
     p_add.add_argument("value")
     p_add.add_argument("--today")
+    p_advance = dossier_sub.add_parser("advance")
+    p_advance.add_argument("id")
+    p_advance.add_argument("stage", choices=list(dossiers.STAGES))
+    p_advance.add_argument("--today")
     p_show = dossier_sub.add_parser("show")
     p_show.add_argument("id")
     p_list = dossier_sub.add_parser("list")
@@ -232,24 +303,45 @@ def build_parser() -> argparse.ArgumentParser:
     p_list.add_argument("--stage")
     p_dossier.set_defaults(func=cmd_dossier)
 
-    p_score = sub.add_parser("score", help="compute totals, gates, views")
-    p_score.add_argument("ids", nargs="*")
-    p_score.add_argument("--all", action="store_true")
+    p_decision = sub.add_parser("decision", help="record a human approval or rejection")
+    p_decision.add_argument("id")
+    p_decision.add_argument("status", choices=["approved", "rejected"])
+    p_decision.add_argument("--by", required=True)
+    p_decision.add_argument("--note", default="")
+    p_decision.add_argument("--today")
+    p_decision.set_defaults(func=cmd_decision)
+
+    p_score = sub.add_parser("score", help="score all dossiers and rebuild views")
     p_score.add_argument("--today")
     p_score.set_defaults(func=cmd_score)
 
     p_status = sub.add_parser("status", help="factory overview")
     p_status.set_defaults(func=cmd_status)
 
-    p_check = sub.add_parser("check", help="validate configs, dossiers, score drift")
+    p_check = sub.add_parser("check", help="validate configs, dossiers, drift")
     p_check.set_defaults(func=cmd_check)
+
+    p_sources = sub.add_parser("sources", help="list configured sources")
+    p_sources.set_defaults(func=cmd_sources)
+
+    p_workflow = sub.add_parser("workflow", help="inspect or run workflow contracts")
+    wf_sub = p_workflow.add_subparsers(dest="action", required=True)
+    wf_sub.add_parser("list")
+    p_run = wf_sub.add_parser("run")
+    p_run.add_argument("name")
+    p_run.add_argument("--dry-run", action="store_true")
+    p_workflow.set_defaults(func=cmd_workflow)
 
     return parser
 
 
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
-    return args.func(args)
+    try:
+        return args.func(args)
+    except (pipeline.PipelineError, ValueError, FileNotFoundError, KeyError) as exc:
+        print(f"error: {exc if not isinstance(exc, KeyError) else exc.args[0]}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

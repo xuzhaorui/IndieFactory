@@ -78,12 +78,19 @@ def build_record(
         today=today,
     )
     dossier["product"]["flags"] = flags
-    traction = {}
-    for field in ("votes", "comments"):
-        value = raw.get(field)
-        if isinstance(value, (int, float)) and not isinstance(value, bool):
-            traction[field] = int(value)
-    dossier["product"]["traction"] = traction
+    traction = dossier["product"].setdefault("traction", {})
+    votes = raw.get("votes")
+    comments = raw.get("comments")
+    if isinstance(votes, (int, float)) and not isinstance(votes, bool):
+        traction["votes"] = int(votes)
+    if isinstance(comments, (int, float)) and not isinstance(comments, bool):
+        traction["comments"] = int(comments)
+    history = traction.setdefault("history", [])
+    entry = {"date": today, "votes": int(traction.get("votes") or 0), "comments": int(traction.get("comments") or 0)}
+    if history and history[-1].get("date") == today:
+        history[-1] = entry
+    else:
+        history.append(entry)
     dossier["raw"] = {
         key: raw[key]
         for key in ("id", "name", "tagline", "url", "website", "votes", "comments", "published")
@@ -94,29 +101,59 @@ def build_record(
 
 def ingest(store: Store, records: list[dict], source: str, today: str) -> dict:
     store.ensure()
-    known_urls = {dossiers.canonical_url(d["url"]) for d in store.dossiers() if d.get("url")}
-    known_names = {dossiers.slugify(d["name"]) for d in store.dossiers() if d.get("name")}
+    existing = store.dossiers()
+    by_url = {dossiers.canonical_url(d["url"]): d for d in existing if d.get("url")}
+    by_name = {dossiers.slugify(d["name"]): d for d in existing if d.get("name")}
 
     created: list[str] = []
+    updated: list[str] = []
     skipped: list[dict] = []
     for dossier in records:
         url_key = dossiers.canonical_url(dossier["url"])
         name_key = dossiers.slugify(dossier["name"])
-        if url_key in known_urls or name_key in known_names:
-            skipped.append({"name": dossier["name"], "url": dossier["url"], "reason": "duplicate"})
+        match = by_url.get(url_key) or by_name.get(name_key)
+        if match is not None:
+            changed = _record_snapshot(match, dossier, today)
+            if changed:
+                store.save(match)
+                updated.append(match["id"])
+            skipped.append(
+                {"name": dossier["name"], "url": dossier["url"], "reason": "duplicate", "updated": changed}
+            )
             continue
         dossier["id"] = dossiers.allocate_id(store, dossier["name"], dossier["url"])
         store.save(dossier)
         created.append(dossier["id"])
-        known_urls.add(url_key)
-        known_names.add(name_key)
+        by_url[url_key] = dossier
+        by_name[name_key] = dossier
 
     batch = store.load_batch(today)
     batch["sources"] = sorted(set(batch.get("sources") or []) | {source})
     batch["ids"] = list(dict.fromkeys((batch.get("ids") or []) + created))
     store.write_view(f"opportunities/{today}.json", batch)
 
-    return {"created": created, "skipped": skipped, "batch": str(store.batch_path(today))}
+    return {"created": created, "updated": updated, "skipped": skipped, "batch": str(store.batch_path(today))}
+
+
+def _record_snapshot(dossier: dict, fresh: dict, today: str) -> bool:
+    """Refresh last_seen and append a traction snapshot for growth trends."""
+    dossier["last_seen"] = today
+    incoming = (fresh.get("product") or {}).get("traction") or {}
+    votes = incoming.get("votes")
+    comments = incoming.get("comments")
+    if votes is None and comments is None:
+        return True
+    traction = dossier.setdefault("product", {}).setdefault("traction", {})
+    history = traction.setdefault("history", [])
+    entry = {"date": today, "votes": int(votes or 0), "comments": int(comments or 0)}
+    if history and history[-1].get("date") == today:
+        history[-1] = entry
+    else:
+        history.append(entry)
+    traction["votes"] = entry["votes"]
+    traction["comments"] = entry["comments"]
+    return True
+
 
 
 def manual_records(inbox_dir) -> list[dict]:
@@ -243,6 +280,7 @@ def collect(
     if dry_run:
         return {
             "created": [],
+            "updated": [],
             "skipped": [],
             "preview": [
                 {"name": r["name"], "url": r["url"], "category": r["product"]["category"], "flags": r["product"]["flags"]}
@@ -250,3 +288,8 @@ def collect(
             ],
         }
     return ingest(store, normalized, source, today)
+
+
+def list_sources(store: Store) -> list[dict]:
+    cfg = config.sources(store)
+    return cfg.get("catalog") or []

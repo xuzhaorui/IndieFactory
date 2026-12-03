@@ -1,11 +1,15 @@
 name: weekly-review
 cadence: weekly
-goal: 用真实数据决定放大、维持或淘汰，并校准评分权重
+goal: 用净贡献利润决定放大、维持或淘汰，并校准评分假设
 steps:
   - id: metrics
     skill: business-review
-    action: 拉取 UV、留存、付费、广告、AI 成本，填入本周复盘
-    output: data/metrics/<slug>/<YYYY-MM>.md
+    action: 拉取 UV、留存、付费、广告、AI 成本、退款
+    output: data/metrics/<slug>/<YYYY-Www>.md
+    note: 使用 ISO 周号，避免同月覆盖
+  - id: recalc
+    skill: unit-economics
+    action: 用真实数据替换评分时的付费率、AI 成本与月活
   - id: attribute
     skill: business-review
     action: 对比上周，标出变化最大的两个指标并归因
@@ -14,7 +18,8 @@ steps:
     action: 每个在营产品给出放大、维持或淘汰
   - id: calibrate
     action: 每 10 个真实样本回看 config/scoring.yaml 的权重与阈值
-    output: 评审记录写入 data/metrics/calibration.md
+    output: data/metrics/calibration.md
 gates:
   - 数据缺失写缺失，不估算
+  - 收入增长但净贡献为负，不算放大
   - 淘汰需写明触发条件与可复用资产

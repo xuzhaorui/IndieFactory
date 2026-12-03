@@ -1,4 +1,4 @@
-"""Dossier creation, dot-path access and schema validation."""
+"""Dossier creation, dot-path access, schema validation and ID rules."""
 
 from __future__ import annotations
 
@@ -7,22 +7,44 @@ import re
 
 from .store import Store
 
-SCHEMA = "indie-factory/dossier@1"
+SCHEMA = "indie-factory/dossier@2"
 STAGES = (
     "discovered",
     "validated",
     "researched",
-    "candidate",
+    "scored",
+    "experiment",
+    "planned",
     "building",
-    "review",
     "released",
     "growing",
     "retired",
     "rejected",
 )
 DECISIONS = ("pending", "approved", "rejected")
+TIERS = ("S", "A", "B", "C", "D")
 EVIDENCE_KINDS = ("revenue", "pricing-page", "users", "review", "churn", "other")
 SIGNAL_PLATFORMS = ("xiaohongshu", "wechat-search", "douyin", "bilibili", "weibo", "other")
+INTENTS = ("high", "medium", "low")
+COMPLIANCE = ("ok", "blocked", "unknown")
+EXPERIMENT_RESULTS = ("pending", "passed", "failed")
+
+# 写入这些路径会被拒绝，必须走 decision / advance / score 命令。
+PROTECTED_PATHS = (
+    "schema",
+    "id",
+    "stage",
+    "history",
+    "decision",
+    "score.total",
+    "score.verdict",
+    "score.blockers",
+    "score.vetoes",
+    "score.computed_at",
+    "score.rubric_version",
+    "unit_economics.net_margin_cny",
+    "unit_economics.computed_at",
+)
 
 
 def slugify(name: str) -> str:
@@ -64,35 +86,67 @@ def build(
     category: str = "unknown",
     today: str,
 ) -> dict:
-    dossier = {
+    return {
         "schema": SCHEMA,
         "id": make_id(name, url),
         "name": name.strip(),
         "url": url.strip(),
         "source": source,
         "first_seen": today,
+        "last_seen": today,
         "stage": "discovered",
         "product": {
             "tagline": tagline.strip(),
             "category": category,
             "pricing": [],
-            "traction": {},
+            "traction": {"votes": 0, "comments": 0, "history": [{"date": today, "votes": 0, "comments": 0}]},
             "flags": [],
             "evidence": [],
         },
-        "china": {"demand_signals": [], "competitors": [], "localization": {}},
+        "china": {
+            "demand_signals": [],
+            "willingness_to_pay": [],
+            "competitors": [],
+            "localization": {},
+            "compliance": {"status": "unknown", "note": ""},
+            "free_alternative_sufficient": False,
+        },
+        "unit_economics": {
+            "price_cny": None,
+            "paid_rate": None,
+            "ai_cost_cny_per_active_month": None,
+            "fixed_cost_cny_month": 0,
+            "platform_fee_rate": 0,
+            "refund_rate": 0,
+            "ad_ecpm_cny": 0,
+            "ad_impressions_per_active": 0,
+            "monthly_active_assumption": 1000,
+            "net_margin_cny": None,
+            "computed_at": None,
+        },
+        "experiment": {
+            "result": "pending",
+            "channel": "",
+            "started_at": "",
+            "ended_at": "",
+            "reach": 0,
+            "intent_signals": 0,
+            "price_accepts": 0,
+            "notes": "",
+            "evidence": [],
+        },
         "score": {
             "rubric_version": None,
             "dimensions": {},
             "total": None,
             "verdict": "pending",
             "blockers": [],
+            "vetoes": [],
             "computed_at": None,
         },
         "decision": {"status": "pending", "by": None, "at": None, "note": ""},
         "history": [{"at": today, "stage": "discovered", "note": f"source={source}"}],
     }
-    return dossier
 
 
 def new_dossier(
@@ -119,7 +173,13 @@ def get_path(obj: dict, path: str):
     return current
 
 
+def is_protected(path: str) -> bool:
+    return any(path == item or path.startswith(item + ".") for item in PROTECTED_PATHS)
+
+
 def set_path(obj: dict, path: str, value) -> None:
+    if is_protected(path):
+        raise ValueError(f"{path} is managed by commands, not dossier set")
     keys = path.split(".")
     current = obj
     for key in keys[:-1]:
@@ -149,15 +209,48 @@ def add_path(obj: dict, path: str, value) -> None:
     target.append(value)
 
 
+def citation_pool(dossier: dict) -> set[str]:
+    urls: set[str] = set()
+    product = dossier.get("product") or {}
+    china = dossier.get("china") or {}
+    for item in product.get("evidence") or []:
+        if (item or {}).get("url"):
+            urls.add(canonical_url(item["url"]))
+    for key in ("demand_signals", "willingness_to_pay", "competitors"):
+        for item in china.get(key) or []:
+            if (item or {}).get("url"):
+                urls.add(canonical_url(item["url"]))
+    for item in (dossier.get("experiment") or {}).get("evidence") or []:
+        if (item or {}).get("url"):
+            urls.add(canonical_url(item["url"]))
+    return urls
+
+
 def validate(dossier: dict) -> list[str]:
     errors: list[str] = []
-    for key in ("schema", "id", "name", "url", "source", "first_seen", "stage", "product", "china", "score", "decision", "history"):
+    for key in (
+        "schema",
+        "id",
+        "name",
+        "url",
+        "source",
+        "first_seen",
+        "last_seen",
+        "stage",
+        "product",
+        "china",
+        "unit_economics",
+        "experiment",
+        "score",
+        "decision",
+        "history",
+    ):
         if key not in dossier:
             errors.append(f"missing field: {key}")
     if errors:
         return errors
     if dossier["schema"] != SCHEMA:
-        errors.append(f"schema must be {SCHEMA}")
+        errors.append(f"schema must be {SCHEMA}, run a migration")
     if dossier["stage"] not in STAGES:
         errors.append(f"invalid stage: {dossier['stage']}")
     if dossier["decision"].get("status") not in DECISIONS:
@@ -165,21 +258,22 @@ def validate(dossier: dict) -> list[str]:
     if not isinstance(dossier["history"], list) or not dossier["history"]:
         errors.append("history must be a non-empty list")
 
-    evidence = dossier["product"].get("evidence")
+    product = dossier["product"]
+    evidence = product.get("evidence")
     if not isinstance(evidence, list):
         errors.append("product.evidence must be a list")
-    else:
-        for idx, item in enumerate(evidence):
-            if not isinstance(item, dict):
-                errors.append(f"product.evidence[{idx}] must be an object")
-                continue
-            for field in ("kind", "url", "quote", "observed_at", "strength"):
-                if not str(item.get(field) or "").strip():
-                    errors.append(f"product.evidence[{idx}].{field} is empty")
-            if item.get("kind") and item["kind"] not in EVIDENCE_KINDS:
-                errors.append(f"product.evidence[{idx}].kind invalid: {item['kind']}")
-            if item.get("strength") and item["strength"] not in ("weak", "medium", "strong"):
-                errors.append(f"product.evidence[{idx}].strength invalid: {item['strength']}")
+        evidence = []
+    for idx, item in enumerate(evidence):
+        if not isinstance(item, dict):
+            errors.append(f"product.evidence[{idx}] must be an object")
+            continue
+        for field in ("kind", "tier", "url", "quote", "observed_at"):
+            if not str(item.get(field) or "").strip():
+                errors.append(f"product.evidence[{idx}].{field} is empty")
+        if item.get("kind") and item["kind"] not in EVIDENCE_KINDS:
+            errors.append(f"product.evidence[{idx}].kind invalid: {item['kind']}")
+        if item.get("tier") and item["tier"] not in TIERS:
+            errors.append(f"product.evidence[{idx}].tier invalid: {item['tier']}")
 
     china = dossier["china"]
     for idx, item in enumerate(china.get("demand_signals") or []):
@@ -189,6 +283,13 @@ def validate(dossier: dict) -> list[str]:
         platform = (item or {}).get("platform")
         if platform and platform not in SIGNAL_PLATFORMS:
             errors.append(f"china.demand_signals[{idx}].platform invalid: {platform}")
+        intent = (item or {}).get("intent")
+        if intent and intent not in INTENTS:
+            errors.append(f"china.demand_signals[{idx}].intent invalid: {intent}")
+    for idx, item in enumerate(china.get("willingness_to_pay") or []):
+        for field in ("url", "quote", "observed_at"):
+            if not str((item or {}).get(field) or "").strip():
+                errors.append(f"china.willingness_to_pay[{idx}].{field} is empty")
     for idx, item in enumerate(china.get("competitors") or []):
         if not isinstance(item, dict):
             errors.append(f"china.competitors[{idx}] must be an object")
@@ -196,20 +297,35 @@ def validate(dossier: dict) -> list[str]:
         for field in ("name", "url", "pricing"):
             if not str(item.get(field) or "").strip():
                 errors.append(f"china.competitors[{idx}].{field} is empty")
+    compliance = (china.get("compliance") or {}).get("status")
+    if compliance and compliance not in COMPLIANCE:
+        errors.append("china.compliance.status must be ok|blocked|unknown")
+
+    experiment = dossier.get("experiment") or {}
+    if experiment.get("result") not in EXPERIMENT_RESULTS:
+        errors.append("experiment.result must be pending|passed|failed")
 
     dims = dossier["score"].get("dimensions")
     if not isinstance(dims, dict):
         errors.append("score.dimensions must be an object")
-    else:
-        for key, item in dims.items():
-            if not isinstance(item, dict):
-                errors.append(f"score.dimensions.{key} must be an object")
-                continue
-            score = item.get("score")
-            if not isinstance(score, (int, float)) or isinstance(score, bool):
-                errors.append(f"score.dimensions.{key}.score must be a number")
-            elif not 0 <= score <= 100:
-                errors.append(f"score.dimensions.{key}.score out of range")
-            if not str(item.get("reason") or "").strip():
-                errors.append(f"score.dimensions.{key}.reason is empty")
+        dims = {}
+    pool = citation_pool(dossier)
+    for key, item in dims.items():
+        if not isinstance(item, dict):
+            errors.append(f"score.dimensions.{key} must be an object")
+            continue
+        score = item.get("score")
+        if not isinstance(score, (int, float)) or isinstance(score, bool):
+            errors.append(f"score.dimensions.{key}.score must be a number")
+        elif not 0 <= score <= 100:
+            errors.append(f"score.dimensions.{key}.score out of range")
+        if not str(item.get("reason") or "").strip():
+            errors.append(f"score.dimensions.{key}.reason is empty")
+        citations = item.get("citations")
+        if citations is not None and not isinstance(citations, list):
+            errors.append(f"score.dimensions.{key}.citations must be a list")
+        else:
+            for url in citations or []:
+                if canonical_url(str(url)) not in pool:
+                    errors.append(f"score.dimensions.{key}.citations not in dossier: {url}")
     return errors

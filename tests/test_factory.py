@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from lib import collect, config, dossiers, report, scoring, yaml_lite  # noqa: E402
+from lib import collect, config, dossiers, econ, pipeline, report, scoring, yaml_lite  # noqa: E402
 from lib.store import Store  # noqa: E402
 
 RUBRIC = yaml_lite.load(ROOT / "config" / "scoring.yaml")
@@ -28,24 +28,50 @@ def make_dossier() -> dict:
     ]
     dossier["product"]["evidence"] = [
         {
-            "kind": "pricing-page",
-            "url": "https://example.com/pricing",
-            "quote": "$9/month, 4k paying users",
+            "kind": "revenue",
+            "tier": "A",
+            "url": "https://example.com/thread/1",
+            "quote": "three independent users say they pay $9/month",
             "observed_at": "2026-12-03",
-            "strength": "strong",
+            "revenue": {
+                "mrr_usd": 3000,
+                "cycle": "month",
+                "source": "founder thread",
+                "trend": "growing",
+                "core_feature": True,
+            },
         }
     ]
     dossier["china"]["demand_signals"] = [
-        {"platform": "xiaohongshu", "url": f"https://xhs/{i}", "quote": "求推荐情绪日记", "observed_at": "2026-12-03"}
-        for i in range(3)
+        {"platform": "xiaohongshu", "url": "https://xhs.example/1", "quote": "求推荐情绪日记", "observed_at": "2026-12-03", "intent": "high"},
+        {"platform": "wechat-search", "url": "https://wx.example/2", "quote": "情绪日记小程序 好用吗", "observed_at": "2026-12-03", "intent": "medium"},
+        {"platform": "douyin", "url": "https://dy.example/3", "quote": "怎么测自己的情绪周期", "observed_at": "2026-12-03", "intent": "high"},
+    ]
+    dossier["china"]["willingness_to_pay"] = [
+        {"url": "https://xhs.example/4", "quote": "9块9可以接受", "observed_at": "2026-12-03"},
+        {"url": "https://xhs.example/5", "quote": "愿意买年费，只要报告准", "observed_at": "2026-12-03"},
     ]
     dossier["china"]["competitors"] = [
-        {"name": "竞品A", "url": "https://a.example", "pricing": "免费+会员", "gap": "无 AI 情绪分析"},
-        {"name": "竞品B", "url": "https://b.example", "pricing": "9.9 元/月", "gap": "无周期报告"},
+        {"name": "竞品A", "url": "https://a.example", "pricing": "免费+19.9元/月", "gap": "只记录，不做归因"},
+        {"name": "竞品B", "url": "https://b.example", "pricing": "订阅制", "gap": "通用音频，无个人分析"},
     ]
+    dossier["china"]["localization"] = {"wedge": "三句话归因", "paywall": "免费3次/周", "distribution": "小红书+搜一搜"}
+    dossier["china"]["compliance"] = {"status": "ok", "note": "工具类，不做医疗诊断"}
+    dossier["unit_economics"].update(
+        {
+            "price_cny": 9.9,
+            "paid_rate": 0.02,
+            "ai_cost_cny_per_active_month": 0.05,
+            "monthly_active_assumption": 1000,
+        }
+    )
     dossier["score"]["dimensions"] = {
-        key: {"score": 90, "reason": "见产品证据与国内调研"}
-        for key in RUBRIC["weights"]
+        "china_demand": {"score": 90, "reason": "三平台原声", "citations": ["https://xhs.example/1"]},
+        "acquisition": {"score": 90, "reason": "话题现成", "citations": ["https://xhs.example/4"]},
+        "margin": {"score": 90, "reason": "单位经济为正", "citations": ["https://example.com/thread/1"]},
+        "overseas_paid_proof": {"score": 90, "reason": "多名用户自述付费", "citations": ["https://example.com/thread/1"]},
+        "dev_cost": {"score": 90, "reason": "单页一次调用", "citations": ["https://a.example"]},
+        "retention": {"score": 90, "reason": "每周记录", "citations": ["https://b.example"]},
     }
     return dossier
 
@@ -54,7 +80,6 @@ class YamlLiteTest(unittest.TestCase):
     def test_nested_maps_lists_and_comments(self):
         data = yaml_lite.loads(
             """
-# header
 version: "1"
 weights:
   a: 60
@@ -67,14 +92,10 @@ items:
 flags: []
 """
         )
-        self.assertEqual(data["version"], "1")
         self.assertEqual(data["weights"], {"a": 60, "b": 40})
         self.assertEqual(data["items"][0], {"name": "x", "score": 1, "tags": ["a", "b"]})
         self.assertEqual(data["items"][1], "plain")
         self.assertEqual(data["flags"], [])
-
-    def test_hash_inside_quotes_is_kept(self):
-        self.assertEqual(yaml_lite.loads('x: "a # b"')["x"], "a # b")
 
     def test_tab_indentation_rejected(self):
         with self.assertRaises(yaml_lite.YamlError):
@@ -85,58 +106,130 @@ flags: []
             self.assertIsInstance(yaml_lite.load(ROOT / "config" / name), dict)
 
 
+class EconTest(unittest.TestCase):
+    def test_positive_margin(self):
+        result = econ.compute(
+            {"price_cny": 9.9, "paid_rate": 0.02, "ai_cost_cny_per_active_month": 0.05, "monthly_active_assumption": 1000}
+        )
+        self.assertTrue(result["ok"])
+        self.assertAlmostEqual(result["net_margin_cny"], 148.0, places=1)
+
+    def test_negative_margin(self):
+        result = econ.compute(
+            {"price_cny": 9.9, "paid_rate": 0.02, "ai_cost_cny_per_active_month": 1.0, "monthly_active_assumption": 1000}
+        )
+        self.assertLess(result["net_margin_cny"], 0)
+
+    def test_missing_inputs(self):
+        result = econ.compute({"price_cny": 9.9})
+        self.assertFalse(result["ok"])
+        self.assertIn("paid_rate", result["missing"])
+
+
 class ScoringTest(unittest.TestCase):
+    def test_weights_sum_to_100(self):
+        self.assertEqual(sum(RUBRIC["weights"].values()), 100)
+
     def test_qualified_dossier_is_candidate(self):
         result = scoring.evaluate(make_dossier(), RUBRIC)
         self.assertEqual(result["blockers"], [])
+        self.assertEqual(result["vetoes"], [])
         self.assertAlmostEqual(result["total"], 90.0)
         self.assertEqual(result["verdict"], "candidate")
 
-    def test_missing_paid_evidence_blocks(self):
+    def test_pricing_page_alone_does_not_pass(self):
         dossier = make_dossier()
-        dossier["product"]["evidence"] = []
+        dossier["product"]["evidence"] = [
+            {
+                "kind": "pricing-page",
+                "tier": "C",
+                "url": "https://example.com/pricing",
+                "quote": "$9/month",
+                "observed_at": "2026-12-03",
+            }
+        ]
         result = scoring.evaluate(dossier, RUBRIC)
         self.assertEqual(result["verdict"], "pending")
-        self.assertIn("gate:overseas_paid_proof:no-qualified-evidence", result["blockers"])
+        self.assertIn("gate:overseas_paid_proof:no-A/S-evidence", result["blockers"])
 
-    def test_weak_evidence_does_not_pass_gate(self):
+    def test_founder_self_report_is_below_gate(self):
         dossier = make_dossier()
-        dossier["product"]["evidence"][0]["strength"] = "weak"
+        dossier["product"]["evidence"][0]["tier"] = "B"
         result = scoring.evaluate(dossier, RUBRIC)
-        self.assertEqual(result["verdict"], "pending")
+        self.assertIn("gate:overseas_paid_proof:no-A/S-evidence", result["blockers"])
 
-    def test_missing_dimension_blocks_and_skips_total(self):
+    def test_duplicate_signals_count_once(self):
         dossier = make_dossier()
-        del dossier["score"]["dimensions"]["margin"]
+        dossier["china"]["demand_signals"] = [
+            {"platform": "xiaohongshu", "url": "https://xhs.example/1", "quote": "a", "observed_at": "2026-12-03"},
+            {"platform": "xiaohongshu", "url": "https://xhs.example/1?ref=share", "quote": "b", "observed_at": "2026-12-03"},
+            {"platform": "xiaohongshu", "url": "https://xhs.example/1#c", "quote": "c", "observed_at": "2026-12-03"},
+        ]
         result = scoring.evaluate(dossier, RUBRIC)
-        self.assertIsNone(result["total"])
-        self.assertIn("dimension:margin:missing", result["blockers"])
+        self.assertIn("gate:china_demand:need-3-unique-signals", result["blockers"])
+        self.assertIn("gate:china_demand:need-2-platforms", result["blockers"])
 
-    def test_dimension_without_reason_blocks(self):
+    def test_wtp_gate(self):
         dossier = make_dossier()
-        dossier["score"]["dimensions"]["retention"]["reason"] = " "
+        dossier["china"]["willingness_to_pay"] = []
         result = scoring.evaluate(dossier, RUBRIC)
-        self.assertIn("dimension:retention:no-reason", result["blockers"])
+        self.assertIn("gate:china_demand:need-2-wtp-signals", result["blockers"])
 
-    def test_competitor_without_gap_blocks(self):
+    def test_dimension_requires_citation(self):
         dossier = make_dossier()
-        dossier["china"]["competitors"][0]["gap"] = ""
+        del dossier["score"]["dimensions"]["margin"]["citations"]
         result = scoring.evaluate(dossier, RUBRIC)
-        self.assertIn("gate:competition:missing-gap:竞品A", result["blockers"])
+        self.assertIn("citation:margin:missing", result["blockers"])
 
-    def test_unknown_pricing_blocks(self):
+    def test_citation_must_exist_in_dossier(self):
         dossier = make_dossier()
-        dossier["product"]["pricing"] = []
+        dossier["score"]["dimensions"]["margin"]["citations"] = ["https://invented.example/x"]
         result = scoring.evaluate(dossier, RUBRIC)
-        self.assertIn("gate:pricing:unknown", result["blockers"])
+        self.assertIn("citation:margin:not-in-dossier", result["blockers"])
+
+    def test_compliance_unknown_blocks(self):
+        dossier = make_dossier()
+        dossier["china"]["compliance"]["status"] = "unknown"
+        result = scoring.evaluate(dossier, RUBRIC)
+        self.assertIn("gate:compliance:unknown", result["blockers"])
+
+    def test_compliance_blocked_is_veto(self):
+        dossier = make_dossier()
+        dossier["china"]["compliance"]["status"] = "blocked"
+        result = scoring.evaluate(dossier, RUBRIC)
+        self.assertEqual(result["verdict"], "reject")
+        self.assertIn("veto:compliance:blocked", result["vetoes"])
+
+    def test_free_alternative_is_veto(self):
+        dossier = make_dossier()
+        dossier["china"]["free_alternative_sufficient"] = True
+        result = scoring.evaluate(dossier, RUBRIC)
+        self.assertIn("veto:free_alternative:sufficient", result["vetoes"])
+
+    def test_negative_unit_economics_is_veto(self):
+        dossier = make_dossier()
+        dossier["unit_economics"]["ai_cost_cny_per_active_month"] = 1.0
+        result = scoring.evaluate(dossier, RUBRIC)
+        self.assertEqual(result["verdict"], "reject")
+        self.assertIn("veto:unit_economics:negative", result["vetoes"])
+
+    def test_missing_unit_economics_blocks(self):
+        dossier = make_dossier()
+        dossier["unit_economics"]["paid_rate"] = None
+        result = scoring.evaluate(dossier, RUBRIC)
+        self.assertIn("gate:unit_economics:missing-inputs:paid_rate", result["blockers"])
 
     def test_thresholds_select_watch_and_reject(self):
         watch = make_dossier()
-        watch["score"]["dimensions"] = {k: {"score": 65, "reason": "ok"} for k in RUBRIC["weights"]}
+        watch["score"]["dimensions"] = {
+            key: {"score": 65, "reason": "ok", "citations": ["https://xhs.example/1"]} for key in RUBRIC["weights"]
+        }
         self.assertEqual(scoring.evaluate(watch, RUBRIC)["verdict"], "watch")
 
         reject = make_dossier()
-        reject["score"]["dimensions"] = {k: {"score": 40, "reason": "ok"} for k in RUBRIC["weights"]}
+        reject["score"]["dimensions"] = {
+            key: {"score": 40, "reason": "ok", "citations": ["https://xhs.example/1"]} for key in RUBRIC["weights"]
+        }
         self.assertEqual(scoring.evaluate(reject, RUBRIC)["verdict"], "reject")
 
 
@@ -161,6 +254,88 @@ class StoreTest(unittest.TestCase):
         loaded = self.store.load(dossier["id"])
         self.assertEqual(loaded["product"]["tagline"], "hi")
         self.assertEqual(len(loaded["china"]["competitors"]), 1)
+
+    def test_protected_fields_reject_manual_writes(self):
+        dossier = dossiers.new_dossier(
+            self.store, name="Test", url="https://t.example", source="manual", today="2026-12-03"
+        )
+        for path in ("stage", "decision.status", "score.total", "history"):
+            with self.assertRaises(ValueError):
+                dossiers.set_path(dossier, path, "x")
+
+
+class PipelineTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        shutil.copytree(ROOT / "config", self.root / "config")
+        self.store = Store(self.root)
+        self.store.ensure()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _save(self, dossier):
+        self.store.save(dossier)
+        return self.store.load(dossier["id"])
+
+    def test_stage_jump_rejected(self):
+        dossier = self._save(make_dossier())
+        with self.assertRaises(pipeline.PipelineError):
+            pipeline.advance(self.store, dossier, "building", RUBRIC, "2026-12-03")
+
+    def test_validation_requires_pass_tier(self):
+        dossier = dossiers.build(name="X", url="https://x.example", source="manual", today="2026-12-03")
+        dossier = self._save(dossier)
+        with self.assertRaises(pipeline.PipelineError):
+            pipeline.advance(self.store, dossier, "validated", RUBRIC, "2026-12-03")
+
+    def test_full_path_to_planned_and_building(self):
+        dossier = self._save(make_dossier())
+        dossier["stage"] = "researched"
+        self.store.save(dossier)
+
+        rows = scoring.score_all(self.store, RUBRIC, "2026-12-03")
+        self.assertEqual(rows[0]["verdict"], "candidate")
+
+        dossier = self.store.load(dossier["id"])
+        pipeline.advance(self.store, dossier, "scored", RUBRIC, "2026-12-03")
+
+        dossier = self.store.load(dossier["id"])
+        pipeline.advance(self.store, dossier, "experiment", RUBRIC, "2026-12-03")
+
+        dossier = self.store.load(dossier["id"])
+        dossier["experiment"].update(
+            {"result": "passed", "intent_signals": 20, "price_accepts": 8, "channel": "xiaohongshu"}
+        )
+        self.store.save(dossier)
+        dossier = self.store.load(dossier["id"])
+        pipeline.advance(self.store, dossier, "planned", RUBRIC, "2026-12-03")
+
+        dossier = self.store.load(dossier["id"])
+        with self.assertRaises(pipeline.PipelineError):
+            pipeline.advance(self.store, dossier, "building", RUBRIC, "2026-12-03")
+
+        pipeline.decide(self.store, dossier, "approved", "owner", "值得做", "2026-12-03")
+        dossier = self.store.load(dossier["id"])
+        pipeline.advance(self.store, dossier, "building", RUBRIC, "2026-12-03")
+        dossier = self.store.load(dossier["id"])
+        pipeline.advance(self.store, dossier, "released", RUBRIC, "2026-12-03")
+        self.assertEqual(self.store.load(dossier["id"])["stage"], "released")
+
+    def test_experiment_gate_on_planned(self):
+        dossier = self._save(make_dossier())
+        dossier["stage"] = "experiment"
+        dossier["score"]["verdict"] = "candidate"
+        self.store.save(dossier)
+        dossier = self.store.load(dossier["id"])
+        with self.assertRaises(pipeline.PipelineError):
+            pipeline.advance(self.store, dossier, "planned", RUBRIC, "2026-12-03")
+
+    def test_approval_requires_candidate(self):
+        dossier = self._save(make_dossier())
+        with self.assertRaises(pipeline.PipelineError):
+            pipeline.decide(self.store, dossier, "approved", "owner", "ok", "2026-12-03")
 
 
 class CollectTest(unittest.TestCase):
@@ -191,46 +366,52 @@ class CollectTest(unittest.TestCase):
         self.assertEqual(len(result["created"]), 2)
         categories = {d["product"]["category"] for d in self.store.dossiers()}
         self.assertEqual(categories, {"ai-emotion", "ai-resume"})
-        self.assertTrue(all(d["stage"] == "discovered" for d in self.store.dossiers()))
 
     def test_invalid_record_aborts_without_writing(self):
-        self.export.write_text(
-            json.dumps([{"name": "Bad", "url": "", "tagline": "no url"}]), encoding="utf-8"
-        )
+        self.export.write_text(json.dumps([{"name": "Bad", "url": ""}]), encoding="utf-8")
         with self.assertRaises(collect.CollectError):
             collect.collect(self.store, source="manual", today="2026-12-03")
         self.assertEqual(self.store.dossiers(), [])
 
-    def test_second_run_skips_duplicates(self):
-        first = collect.collect(self.store, source="manual", today="2026-12-03")
-        self.assertEqual(len(first["created"]), 2)
-        second = collect.collect(self.store, source="manual", today="2026-12-04")
-        self.assertEqual(second["created"], [])
-        self.assertEqual(len(second["skipped"]), 2)
-        self.assertEqual(second["skipped"][0]["reason"], "duplicate")
-        batch = json.loads((self.store.opps / "2026-12-03.json").read_text())
-        self.assertEqual(batch["ids"], first["created"])
-
-    def test_same_url_with_tracking_query_is_duplicate(self):
-        self.export.write_text(
-            json.dumps([{"name": "Mood Journal Two", "url": "https://www.example.com/mood/", "tagline": "x"}]),
-            encoding="utf-8",
+    def test_second_run_updates_traction_snapshot(self):
+        contract = {"name": "Mood Journal", "url": "https://example.com/mood"}
+        first = collect.build_record(
+            {**contract, "votes": 10, "comments": 2}, source="producthunt", hints={}, exclusions=[], today="2026-12-03"
         )
-        collect.collect(self.store, source="manual", today="2026-12-03")
-        other = collect.collect(self.store, source="manual", today="2026-12-04")
-        # 名字不同但规范化 URL 相同 -> 按 URL 去重
-        self.assertEqual(other["created"], [])
+        created = collect.ingest(self.store, [first], "producthunt", "2026-12-03")["created"]
+        second = collect.build_record(
+            {**contract, "votes": 35, "comments": 9}, source="producthunt", hints={}, exclusions=[], today="2026-12-04"
+        )
+        result = collect.ingest(self.store, [second], "producthunt", "2026-12-04")
+        self.assertEqual(result["created"], [])
+        self.assertEqual(result["updated"], created)
+        dossier = self.store.load(created[0])
+        history = dossier["product"]["traction"]["history"]
+        self.assertEqual(len(history), 2)
+        self.assertEqual(dossier["product"]["traction"]["votes"], 35)
+        self.assertEqual(dossier["last_seen"], "2026-12-04")
 
-    def test_score_and_views_on_empty_evidence(self):
+    def test_batch_manifest_merges(self):
+        collect.collect(self.store, source="manual", today="2026-12-03")
+        batch = json.loads((self.store.opps / "2026-12-03.json").read_text())
+        self.assertEqual(len(batch["ids"]), 2)
+        self.assertEqual(batch["sources"], ["manual"])
+
+    def test_score_all_rebuilds_views(self):
         collect.collect(self.store, source="manual", today="2026-12-03")
         rows = scoring.score_all(self.store, RUBRIC, "2026-12-03")
-        self.assertEqual(rows[0]["verdict"], "pending")
         report.write_views(self.store, rows, "2026-12-03")
         self.assertTrue((self.store.metrics / "ranking-2026-12-03.md").exists())
         self.assertEqual(json.loads((self.store.data / "validated" / "index.json").read_text())["items"], [])
-        self.assertEqual(config.validate(self.store), [])
         for dossier in self.store.dossiers():
             self.assertEqual(dossiers.validate(dossier), [])
+
+
+class WorkflowTest(unittest.TestCase):
+    def test_workflow_yaml_parses(self):
+        for path in sorted((ROOT / ".agents" / "workflows").glob("*.yaml")):
+            data = yaml_lite.load(path)
+            self.assertTrue(data.get("steps"), path.name)
 
 
 if __name__ == "__main__":

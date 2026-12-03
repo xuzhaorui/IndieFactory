@@ -1,28 +1,39 @@
-# 商业价值评分：权重、阈值、闸门的唯一来源。
+# 商业价值评分：权重、阈值、闸门与一票否决的唯一来源。
 # 权重之和必须为 100，factory.py check 会校验。
-# 维度定义与 0/50/100 分锚点见 .agents/skills/opportunity-scoring/references/rubric.md
-version: "2026-12-01"
+# 六维锚点见 .agents/skills/opportunity-scoring/references/rubric.md
+version: "2026-12-03"
 
+# 海外赚钱不等于国内赚钱，权重向国内需求与获客倾斜。
 weights:
-  overseas_paid_proof: 25   # 海外付费真实性
-  china_demand: 25          # 国内需求强度
-  acquisition: 20           # 国内获客难度（分越高越容易）
-  margin: 15                # 商业利润空间
-  dev_cost: 10              # 开发成本（分越高越便宜）
+  china_demand: 30          # 国内需求与付费意愿
+  acquisition: 25           # 获客与传播能力（分越高越容易）
+  margin: 20                # 商业利润空间
+  overseas_paid_proof: 15   # 海外付费真实性
+  dev_cost: 5               # 开发与维护成本（分越高越便宜）
   retention: 5              # 重复使用/主动分享动力
 
 thresholds:
-  candidate: 80             # >= 进入候选开发
-  watch: 60                 # >= 继续观察，否则淘汰
+  candidate: 80
+  watch: 60
+
+# 证据分级：只有 S/A 能过闸门。定价页是 C，不算有人付钱。
+evidence_tiers:
+  pass: [S, A]
 
 gates:
-  # 付费证据：至少一条 kind 命中且强度达标，且必须带 URL
-  required_evidence_kinds: [revenue, pricing-page]
-  min_evidence_strength: medium
-  # 国内需求：小红书/微信搜一搜/抖音等平台的真实信号条数
-  min_demand_signals: 3
-  # 竞争：至少 2 个竞品，且每个都写明差异化缺口
+  min_demand_signals: 3       # 去重后的需求信号条数
+  min_demand_platforms: 2     # 至少来自两个平台
+  min_wtp_signals: 2          # 明确付费意愿信号（多少钱、愿意买）去重后条数
   min_competitors: 2
   require_competitor_gap: true
-  # 定价必须已知，否则无法判断利润空间
   require_pricing: true
+  require_compliance_checked: true   # 合规状态必须查过，unknown 不放行
+  require_dimension_citations: true  # 每个维度必须引用档案内证据 URL
+  require_unit_economics: true       # 单位经济必须算过
+  require_positive_unit_economics: true
+  require_distribution: true         # 必须有明确获客渠道
+
+# 开发前需求实验闸门（小红书/视频号验证，不卖不存在的东西）
+experiment:
+  min_intent_signals: 10      # 明确表达「想用/求链接/怎么买」
+  min_price_accept_rate: 0.2  # 提到价格后仍表达购买意愿的比例
