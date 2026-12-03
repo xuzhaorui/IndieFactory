@@ -48,6 +48,15 @@ description: 从官方渠道采集海外新上线产品，去重、归类并生�
 
 6. 记录 `history`：批量操作可用 `dossier set` 备注，逐条判断必须留痕。
 
+## 浏览器取证
+
+需要登录才能看的页面（X、Indie Hackers、TrustMRR 详情）用 `ego-browser`：
+
+1. 先读 `skill://ego-browser` 并执行 `ego-browser skill`。
+2. 复用本人已登录会话；遇到登录、验证码、2FA 用 `task.handOff()` 交给本人。
+3. 只摘 URL、≤200 字原文、观察日期，写入档案；截图不入库。
+4. 不做批量翻页抓取；Product Hunt 仍走 API / RSS，不用浏览器。
+
 ## 输出契约
 
 - 每个新产品一个 `data/opportunities/<id>.json`，`stage=discovered`

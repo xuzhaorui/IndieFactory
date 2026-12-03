@@ -12,11 +12,12 @@ steps:
     action: 按 SKILL.md 初筛，排除 excluded 标记，补齐 product.pricing
   - id: verify
     skill: revenue-validation
-    action: 对前 5 名补 product.evidence，只收 medium 以上证据
+    action: 对前 5 名补 product.evidence，只收 medium 以上证据，登录页面用 ego-browser 取证
     artifact: data/opportunities/<id>.json
   - id: research
     skill: market-research
     action: 对通过验证的前 3 名补 china.demand_signals、china.competitors、china.localization
+    note: 小红书与微信搜一搜通过 ego-browser 在本人会话中检索
   - id: score
     skill: opportunity-scoring
     run: python3 scripts/factory.py score --all

@@ -31,6 +31,16 @@ python3 scripts/factory.py collect --source producthunt --days 7 --limit 20
 python3 scripts/factory.py collect --source rss --limit 20
 ```
 
+## 浏览器操作
+
+需要打开网页、登录、填表、截图或读取页面数据时，统一用 `ego-browser`，不用内置浏览器：
+
+1. 先读 `skill://ego-browser`，执行 `ego-browser skill` 获取当前版本指南。
+2. 复用本人已登录会话；账号、验证码、2FA 交给本人，不猜凭据。
+3. 只读取证留 URL + 短引用 + 日期；结束调用 `finish`。
+
+完整约束见 [AGENTS.md](AGENTS.md) 的「浏览器操作」一节。
+
 ## 命令
 
 | 命令 | 作用 |
@@ -88,5 +98,6 @@ Product Hunt RSS ───┘                    │
 
 - 仅 Python 3.11+ 标准库，无第三方依赖；配置文件用 `scripts/lib/yaml_lite.py` 解析（YAML 子集，遇到不支持的语法直接报错，不猜）。
 - 评分脚本只做算术与闸门校验。六维分数和理由由 Agent 依据证据填写，脚本拒绝无理由分数。
-- 采集走官方 API / RSS / 手动导入，不抓需要登录的页面，不绕过平台 ToS。
+- 批量采集走官方 API / RSS / 手动导入；单页核验用 ego-browser 在本人会话里只读取证，不做批量抓取，不绕平台 ToS。
+- 需要登录态的操作（竞品页面、小红书、后台取数、发草稿）统一用 `ego-browser`，复用本人会话；先读 `skill://ego-browser` 并执行 `ego-browser skill`。
 - 流量主门槛、虚拟支付资质、小程序备案等政策会变，`product-release` 阶段必须现场核对官方文档，仓库内不存过期的政策结论。

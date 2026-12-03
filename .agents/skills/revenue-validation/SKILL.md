@@ -24,6 +24,8 @@ description: 验证海外产品的付费是真实收入还是热度幻觉，产�
 ## 步骤
 
 1. 打开官网定价页，记录套餐、价格、计费周期、免费额度限制。截图或抄录关键句，记 URL 和日期。
+
+   页面需要登录时用 `ego-browser`：先读 `skill://ego-browser` 并执行 `ego-browser skill`，复用本人会话；登录/验证码交给本人 `handOff()`。截图仅本地核验，不入库。
 2. 找付费侧证：Product Hunt / X / Reddit / G2 评论里明确提到付款、续费、涨价容忍的原文。
 3. 如果只有「注册用户数」，标注 `kind=users`、`strength=weak`，不要换算成收入。
 4. 写入档案：
