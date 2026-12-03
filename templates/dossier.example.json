@@ -139,8 +139,63 @@
     "notes": "演示型笔记带来主要意向",
     "evidence": [
       {
+        "kind": "price_accept",
         "url": "https://xhs.example/post/1",
         "quote": "9块9可以，什么时候上线",
+        "observed_at": "2026-12-06"
+      },
+      {
+        "kind": "price_accept",
+        "url": "https://xhs.example/post/2",
+        "quote": "9块9可以，什么时候上线",
+        "observed_at": "2026-12-06"
+      },
+      {
+        "kind": "intent",
+        "url": "https://xhs.example/post/3",
+        "quote": "这个功能在哪能用（3）",
+        "observed_at": "2026-12-06"
+      },
+      {
+        "kind": "intent",
+        "url": "https://xhs.example/post/4",
+        "quote": "这个功能在哪能用（4）",
+        "observed_at": "2026-12-06"
+      },
+      {
+        "kind": "intent",
+        "url": "https://xhs.example/post/5",
+        "quote": "这个功能在哪能用（5）",
+        "observed_at": "2026-12-06"
+      },
+      {
+        "kind": "intent",
+        "url": "https://xhs.example/post/6",
+        "quote": "这个功能在哪能用（6）",
+        "observed_at": "2026-12-06"
+      },
+      {
+        "kind": "intent",
+        "url": "https://xhs.example/post/7",
+        "quote": "这个功能在哪能用（7）",
+        "observed_at": "2026-12-06"
+      },
+      {
+        "kind": "intent",
+        "url": "https://xhs.example/post/8",
+        "quote": "这个功能在哪能用（8）",
+        "observed_at": "2026-12-06"
+      },
+      {
+        "kind": "intent",
+        "url": "https://xhs.example/post/9",
+        "quote": "这个功能在哪能用（9）",
+        "observed_at": "2026-12-06"
+      },
+      {
+        "kind": "intent",
+        "url": "https://xhs.example/post/10",
+        "quote": "这个功能在哪能用（10）",
         "observed_at": "2026-12-06"
       }
     ]

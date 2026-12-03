@@ -19,14 +19,14 @@ discovered → validated → researched → scored → experiment → planned �
 | discovered → validated | 至少一条 S/A 级付费证据 |
 | validated → researched | 需求 ≥3（≥2 平台）、付费意愿 ≥2、竞品 ≥2 有 gap |
 | researched → scored | 已运行 `score` |
-| scored → experiment | `verdict=candidate` |
-| experiment → planned | 实验 passed、意向 ≥10、价格接受率 ≥20% |
-| planned → building | 人工 `decision=approved` |
-| building → released | 人工 `decision=approved` |
+| scored → experiment | 流转前重算，`verdict=candidate` |
+| experiment → planned | 实验 passed、意向证据 ≥10、价格接受率 ≥20% |
+| planned → building | 重算仍为 candidate，人工 `decision=approved` |
+| building → released | 重算仍为 candidate，人工批准 |
 | released → growing | 有归因数据 |
 | 任意 → rejected / retired | 淘汰原因写入 `history` |
 
-跳级、缺条件都会被 `dossier advance` 拒绝。
+流转前会重新计算闸门；证据被删改后不能靠旧分数继续推进。
 
 ## 命令
 

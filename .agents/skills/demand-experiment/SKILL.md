@@ -43,11 +43,13 @@ description: 开发前用效果图与内容测试真实需求、价格接受度�
    - 演示型：录屏/图文走一遍核心链路。
    - 价格型：直接说「准备做，9.9/月，有人要吗」。
 
-3. 只统计三类高意向行为，逐条记 URL 与原文：
+3. 只统计三类高意向行为，**每条一个证据**，逐条记 URL、原文和 `kind`：
 
-   - 评论/私信问「哪里用」「怎么买」「求链接」→ `intent_signals`。
-   - 明确说价格可接受、愿意付费 → `price_accepts`。
-   - 只点赞收藏 → 不计入。
+   - 评论/私信问「哪里用」「怎么买」「求链接」→ `kind=intent`。
+   - 明确说价格可接受、愿意付费 → `kind=price_accept`（同时算作意向）。
+   - 只点赞收藏 → 不记。
+
+   意向数与价格接受数由脚本按去重 URL 自动统计，不要手填。
 
 4. 写入档案：
 
@@ -58,20 +60,25 @@ description: 开发前用效果图与内容测试真实需求、价格接受度�
      "started_at": "2026-12-04",
      "ended_at": "2026-12-10",
      "reach": 800,
-     "intent_signals": 14,
-     "price_accepts": 5,
+     "intent_signals": 0,
+     "price_accepts": 0,
      "notes": "演示型笔记带来主要意向",
      "evidence": [
-       {"url": "https://xhs.example/post/1", "quote": "9块9可以，什么时候上线", "observed_at": "2026-12-06"}
+       {"kind": "intent", "url": "https://xhs.example/post/1", "quote": "这个在哪能用", "observed_at": "2026-12-06"},
+       {"kind": "price_accept", "url": "https://xhs.example/post/2", "quote": "9块9可以，什么时候上线", "observed_at": "2026-12-06"}
      ]
    }'
    ```
 
+   `intent_signals` / `price_accepts` 保持 0 或照抄推导值，`factory.py check` 会校验一致性。
+
 5. 判定（阈值来自 `config/scoring.yaml` 的 `experiment`）：
 
-   - 通过：意向 ≥10，且 `price_accepts / intent_signals ≥ 20%`。
+   - 通过：意向证据 ≥10，且 `price_accept / intent ≥ 20%`。
    - 失败：触达足够但意向不足，或价格接受率过低 → 改楔子或淘汰。
    - 无效：触达 <100，先换选题/渠道重做，不下结论。
+
+   脚本按证据重新计数，填大数字不会放行。
 
    ```bash
    python3 scripts/factory.py dossier set <id> experiment.result passed
@@ -89,6 +96,6 @@ description: 开发前用效果图与内容测试真实需求、价格接受度�
 ## 完成标准
 
 - 至少 3 条内容、7 天窗口、可回访链接
-- 意向与价格接受逐条有原文
+- 意向与价格接受逐条有原文，计数由脚本按证据去重统计
 - 结论明确：通过 / 失败 / 无效，并写下一步
 - 未上线、未收款、未误导

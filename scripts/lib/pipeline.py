@@ -1,10 +1,10 @@
-"""Stage machine: allowed transitions, preconditions and human approval."""
+"""Stage machine: allowed transitions, fresh gate evaluation and human approval."""
 
 from __future__ import annotations
 
 from datetime import date
 
-from . import scoring
+from . import dossiers, scoring
 
 TRANSITIONS = {
     "discovered": {"validated", "rejected"},
@@ -31,15 +31,34 @@ def advance(store, dossier: dict, target: str, rubric: dict, today: str | None =
     if target not in TRANSITIONS.get(current, set()):
         allowed = ", ".join(sorted(TRANSITIONS.get(current, set()))) or "无"
         raise PipelineError(f"{dossier['id']}: {current} -> {target} not allowed (allowed: {allowed})")
-    _preconditions(dossier, target, rubric)
+
+    stored = dossier.get("score") or {}
+    if target == "scored" and not stored.get("computed_at"):
+        raise PipelineError(f"{dossier['id']}: run score first")
+    if target in ("experiment", "planned", "building", "released") and not stored.get("computed_at"):
+        raise PipelineError(f"{dossier['id']}: run score first")
+
+    # 证据可能在上次评分后变化，流转前重新计算，避免用历史结论跳闸门。
+    fresh = scoring.evaluate(dossier, rubric)
+    if (
+        fresh["total"] != stored.get("total")
+        or fresh["verdict"] != stored.get("verdict")
+        or fresh["blockers"] != (stored.get("blockers") or [])
+        or fresh["vetoes"] != (stored.get("vetoes") or [])
+    ):
+        scoring.apply(dossier, fresh, rubric, today)
+        store.save(dossier)
+
+    _preconditions(dossier, target, rubric, fresh)
     dossier["stage"] = target
     dossier.setdefault("history", []).append({"at": today, "stage": target, "note": f"advanced from {current}"})
     store.save(dossier)
 
 
-def _preconditions(dossier: dict, target: str, rubric: dict) -> None:
+def _preconditions(dossier: dict, target: str, rubric: dict, fresh: dict) -> None:
     china = dossier.get("china") or {}
     gates = rubric.get("gates") or {}
+    exp_gate = rubric.get("experiment") or {}
     problems: list[str] = []
 
     if target == "validated":
@@ -64,26 +83,23 @@ def _preconditions(dossier: dict, target: str, rubric: dict) -> None:
         ):
             problems.append("competitor gap missing")
 
-    if target == "scored":
-        score = dossier.get("score") or {}
-        if not score.get("computed_at"):
-            problems.append("run score first")
+    if target == "experiment" and fresh["verdict"] != "candidate":
+        problems.append(f"fresh verdict is {fresh['verdict']}, need candidate")
 
-    if target == "experiment":
-        if (dossier.get("score") or {}).get("verdict") != "candidate":
-            problems.append("verdict must be candidate")
+    if target in ("building", "released") and fresh["verdict"] != "candidate":
+        problems.append(f"fresh verdict is {fresh['verdict']}, need candidate")
 
     if target == "planned":
         experiment = dossier.get("experiment") or {}
-        exp_gate = rubric.get("experiment") or {}
+        stats = dossiers.experiment_stats(experiment)
         if experiment.get("result") != "passed":
             problems.append("experiment must be passed")
-        intents = int(experiment.get("intent_signals") or 0)
-        if intents < int(exp_gate.get("min_intent_signals") or 0):
-            problems.append("not enough intent signals")
-        rate = float(experiment.get("price_accepts") or 0) / intents if intents else 0.0
-        if rate < float(exp_gate.get("min_price_accept_rate") or 0):
-            problems.append("price acceptance below threshold")
+        if stats["intents"] < int(exp_gate.get("min_intent_signals") or 0):
+            problems.append(f"intent evidence {stats['intents']} < {exp_gate.get('min_intent_signals')}")
+        if stats["price_accept_rate"] < float(exp_gate.get("min_price_accept_rate") or 0):
+            problems.append(
+                f"price acceptance {stats['price_accept_rate']:.0%} below {float(exp_gate.get('min_price_accept_rate') or 0):.0%}"
+            )
 
     if target in ("building", "released"):
         status = (dossier.get("decision") or {}).get("status")
@@ -103,10 +119,20 @@ def decide(store, dossier: dict, status: str, by: str, note: str, today: str | N
     if status == "approved":
         if not str(note or "").strip():
             raise PipelineError("--note is required for approval")
-        if (dossier.get("score") or {}).get("verdict") != "candidate":
-            raise PipelineError("cannot approve a dossier below candidate verdict")
+        rubric = config_rubric(store)
+        fresh = scoring.evaluate(dossier, rubric)
+        scoring.apply(dossier, fresh, rubric, today)
+        store.save(dossier)
+        if fresh["verdict"] != "candidate":
+            raise PipelineError(f"cannot approve a dossier below candidate verdict (fresh: {fresh['verdict']})")
     dossier["decision"] = {"status": status, "by": by.strip(), "at": today, "note": str(note or "").strip()}
     dossier.setdefault("history", []).append(
         {"at": today, "stage": dossier.get("stage", ""), "note": f"decision={status} by {by.strip()}"}
     )
     store.save(dossier)
+
+
+def config_rubric(store) -> dict:
+    from . import config
+
+    return config.rubric(store)

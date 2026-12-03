@@ -125,6 +125,18 @@ class EconTest(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertIn("paid_rate", result["missing"])
 
+    def test_out_of_range_inputs_rejected(self):
+        result = econ.compute(
+            {"price_cny": 9.9, "paid_rate": 1.2, "ai_cost_cny_per_active_month": 0.05, "monthly_active_assumption": 1000}
+        )
+        self.assertFalse(result["ok"])
+        self.assertTrue(any("paid_rate" in item for item in result["missing"]))
+
+        negative = econ.compute(
+            {"price_cny": 9.9, "paid_rate": 0.2, "ai_cost_cny_per_active_month": -1, "monthly_active_assumption": 1000}
+        )
+        self.assertFalse(negative["ok"])
+
 
 class ScoringTest(unittest.TestCase):
     def test_weights_sum_to_100(self):

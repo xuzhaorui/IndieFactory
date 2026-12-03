@@ -48,9 +48,23 @@ def compute(econ: dict | None) -> dict:
         }
 
     if users <= 0:
+        return {"ok": False, "missing": ["monthly_active_assumption must be > 0"], "net_margin_cny": None, "revenue_cny": None, "cost_cny": None, "per_active_cny": None}
+
+    bounded = {
+        "paid_rate": (paid_rate, 0, 1),
+        "platform_fee_rate": (fee, 0, 1),
+        "refund_rate": (refund, 0, 1),
+    }
+    invalid = [f"{name} must be within [0, 1]" for name, (value, low, high) in bounded.items() if not low <= value <= high]
+    invalid += [
+        f"{name} must be >= 0"
+        for name, value in (("price_cny", price), ("ai_cost_cny_per_active_month", ai_cost), ("fixed_cost_cny_month", fixed), ("ad_ecpm_cny", ecpm), ("ad_impressions_per_active", impressions))
+        if value < 0
+    ]
+    if invalid:
         return {
             "ok": False,
-            "missing": ["monthly_active_assumption must be > 0"],
+            "missing": invalid,
             "net_margin_cny": None,
             "revenue_cny": None,
             "cost_cny": None,

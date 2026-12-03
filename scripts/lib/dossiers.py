@@ -226,6 +226,29 @@ def citation_pool(dossier: dict) -> set[str]:
     return urls
 
 
+def experiment_stats(experiment: dict) -> dict:
+    """Count unique intent and price-accept evidence, ignoring self-reported totals."""
+    intents: set[str] = set()
+    accepts: set[str] = set()
+    for item in (experiment or {}).get("evidence") or []:
+        if not isinstance(item, dict):
+            continue
+        url = canonical_url(str(item.get("url") or ""))
+        if not url:
+            continue
+        kind = str(item.get("kind") or "intent")
+        if kind == "price_accept":
+            accepts.add(url)
+            intents.add(url)
+        elif kind == "intent":
+            intents.add(url)
+    return {
+        "intents": len(intents),
+        "accepts": len(accepts),
+        "price_accept_rate": (len(accepts) / len(intents)) if intents else 0.0,
+    }
+
+
 def validate(dossier: dict) -> list[str]:
     errors: list[str] = []
     for key in (
@@ -304,6 +327,16 @@ def validate(dossier: dict) -> list[str]:
     experiment = dossier.get("experiment") or {}
     if experiment.get("result") not in EXPERIMENT_RESULTS:
         errors.append("experiment.result must be pending|passed|failed")
+    for idx, item in enumerate(experiment.get("evidence") or []):
+        if not isinstance(item, dict):
+            errors.append(f"experiment.evidence[{idx}] must be an object")
+            continue
+        for field in ("url", "quote", "observed_at"):
+            if not str(item.get(field) or "").strip():
+                errors.append(f"experiment.evidence[{idx}].{field} is empty")
+        kind = item.get("kind")
+        if kind and kind not in ("intent", "price_accept"):
+            errors.append(f"experiment.evidence[{idx}].kind must be intent|price_accept")
 
     dims = dossier["score"].get("dimensions")
     if not isinstance(dims, dict):

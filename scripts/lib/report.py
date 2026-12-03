@@ -6,6 +6,9 @@ from datetime import date
 
 from .store import Store
 
+ACTIVE_STAGES = {"discovered", "validated", "researched", "scored", "experiment", "planned", "building"}
+ARCHIVED_STAGES = {"released", "growing", "retired", "rejected"}
+
 
 def write_views(store: Store, rows: list[dict], today: str | None = None) -> list[str]:
     today = today or date.today().isoformat()
@@ -15,7 +18,10 @@ def write_views(store: Store, rows: list[dict], today: str | None = None) -> lis
         str(
             store.write_view(
                 "validated/index.json",
-                {"generated_at": today, "items": [r for r in rows if r["verdict"] == "candidate"]},
+                {
+                    "generated_at": today,
+                    "items": [r for r in rows if r["verdict"] == "candidate" and r["stage"] in ACTIVE_STAGES],
+                },
             )
         )
     )
@@ -35,26 +41,28 @@ def write_views(store: Store, rows: list[dict], today: str | None = None) -> lis
 
 
 def render_ranking(rows: list[dict], today: str) -> str:
+    active = [r for r in rows if r["stage"] in ACTIVE_STAGES]
+    archived = [r for r in rows if r["stage"] in ARCHIVED_STAGES]
     counts = {"candidate": 0, "watch": 0, "reject": 0, "pending": 0}
-    for row in rows:
+    for row in active:
         counts[row["verdict"]] = counts.get(row["verdict"], 0) + 1
     lines = [
         f"# 商机排行榜 {today}",
         "",
-        "由 `scripts/factory.py score` 生成，禁止手改。总分 100，候选线 80，观察线 60。",
+        "由 `scripts/factory.py score` 生成，禁止手改。只列出候选开发阶段；已上线/归档单列。",
         f"候选 {counts['candidate']} · 观察 {counts['watch']} · 淘汰 {counts['reject']} · 待补证据 {counts['pending']}",
         "",
-        "| # | 商机 | 总分 | 判定 | 类别 | 卡点/否决 |",
-        "|---|---|---|---|---|---|",
+        "| # | 商机 | 总分 | 判定 | 类别 | 阶段 | 卡点/否决 |",
+        "|---|---|---|---|---|---|---|",
     ]
-    for idx, row in enumerate(rows, 1):
+    for idx, row in enumerate(active, 1):
         total = "-" if row["total"] is None else f"{row['total']:.1f}"
         reasons = list(row["vetoes"]) + list(row["blockers"])
         detail = "；".join(reasons) or "-"
         name = f"[{row['name']}]({row['url']})" if row.get("url") else row["name"]
-        lines.append(f"| {idx} | {name} | {total} | {row['verdict']} | {row['category']} | {detail} |")
+        lines.append(f"| {idx} | {name} | {total} | {row['verdict']} | {row['category']} | {row['stage']} | {detail} |")
 
-    candidates = [r for r in rows if r["verdict"] == "candidate"]
+    candidates = [r for r in active if r["verdict"] == "candidate"]
     lines.extend(["", "## 待人工确认", ""])
     if candidates:
         for row in candidates:
@@ -62,15 +70,21 @@ def render_ranking(rows: list[dict], today: str) -> str:
     else:
         lines.append("- 暂无达到候选线的商机。先补证据，不要开发。")
 
-    rejected = [r for r in rows if r["verdict"] == "reject" and r["vetoes"]]
-    if rejected:
+    vetoed = [r for r in active if r["vetoes"]]
+    if vetoed:
         lines.extend(["", "## 一票否决", ""])
-        for row in rejected:
+        for row in vetoed:
             lines.append(f"- `{row['id']}` {row['name']} — {'；'.join(row['vetoes'])}")
 
-    gaps = [r for r in rows if r["verdict"] == "pending"]
+    gaps = [r for r in active if r["verdict"] == "pending"]
     if gaps:
         lines.extend(["", "## 证据缺口", ""])
         for row in gaps:
             lines.append(f"- `{row['id']}` {row['name']} — {'；'.join(row['blockers'])}")
+
+    if archived:
+        lines.extend(["", "## 已上线 / 归档", ""])
+        for row in archived:
+            total = "-" if row["total"] is None else f"{row['total']:.1f}"
+            lines.append(f"- `{row['id']}` {row['name']} — {row['stage']} / {row['verdict']} / {total}")
     return "\n".join(lines) + "\n"

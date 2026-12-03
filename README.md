@@ -92,6 +92,15 @@ discovered → validated → researched → scored → experiment → planned �
 
 完整约束见 [AGENTS.md](AGENTS.md) 的「浏览器操作」。
 
+## 公开仓库与私有数据
+
+仓库可以公开，商业数据默认不入库：
+
+- `data/opportunities/`、`data/validated/`、`data/rejected/`、`data/metrics/`、`data/index.json`、`products/<slug>/` 都在 `.gitignore`。
+- 保留在仓库里的只有代码、配置、模板、示例档案和目录说明。
+- `factory.py check` 会检测被 git 跟踪的私有文件，阻止误提交。
+- 需要分享证据时，手动导出脱敏摘要，不把原始档案推到公开仓库。
+
 ## 边界
 
 - 仅 Python 3.11+ 标准库，无第三方依赖；配置用 `scripts/lib/yaml_lite.py` 解析（YAML 子集，不支持即报错）。

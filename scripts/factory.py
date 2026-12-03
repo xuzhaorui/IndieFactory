@@ -13,7 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from lib import collect as collect_mod  # noqa: E402
-from lib import config, dossiers, pipeline, report, scoring, yaml_lite  # noqa: E402
+from lib import config, dossiers, pipeline, privacy, report, scoring, yaml_lite  # noqa: E402
 from lib.store import Store  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -213,7 +213,11 @@ def cmd_status(args) -> int:
     print("判定 " + "  ".join(f"{k}={v}" for k, v in sorted(verdicts.items())))
 
     ranked = sorted(
-        (d for d in dossiers_all if (d.get("score") or {}).get("total") is not None),
+        (
+            d
+            for d in dossiers_all
+            if (d.get("score") or {}).get("total") is not None and d.get("stage") in report.ACTIVE_STAGES
+        ),
         key=lambda d: -(d["score"]["total"]),
     )
     for dossier in ranked[:5]:
@@ -251,6 +255,19 @@ def cmd_check(args) -> int:
             (dossier.get("decision") or {}).get("by") or ""
         ).strip():
             errors.append(f"{dossier['id']}: approved without a human --by record")
+        experiment = dossier.get("experiment") or {}
+        stats = dossiers.experiment_stats(experiment)
+        if int(experiment.get("intent_signals") or 0) != stats["intents"]:
+            errors.append(
+                f"{dossier['id']}: experiment.intent_signals={experiment.get('intent_signals')} but evidence has {stats['intents']}"
+            )
+        if int(experiment.get("price_accepts") or 0) != stats["accepts"]:
+            errors.append(
+                f"{dossier['id']}: experiment.price_accepts={experiment.get('price_accepts')} but evidence has {stats['accepts']}"
+            )
+
+    for path in privacy.git_tracked_private(store.root):
+        errors.append(f"private data tracked by git: {path}")
     if errors:
         print(f"{len(errors)} problem(s):")
         for error in errors:

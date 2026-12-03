@@ -14,6 +14,7 @@
 
 规则：
 
+- 本目录下的档案、索引、榜单、经营数据默认被 `.gitignore`，公开仓库只留代码与模板。
 - 生成物禁止手改，重跑 `python3 scripts/factory.py score` 重建。
 - 档案只追加语义：阶段用 `advance`，判断留 `history`，旧证据不删。
 - `stage`、`decision.*`、`score.*` 只能由命令写入。

@@ -2,6 +2,14 @@ __pycache__/
 *.pyc
 .DS_Store
 
-# 手动导入的原始导出文件不入库，只入库规范化后的档案
+# 代码公开，商业数据私有：档案、榜单、PRD、经营数据不入库。
 data/inbox/*.json
-!data/inbox/.gitkeep
+data/opportunities/*.json
+data/validated/*.json
+data/rejected/*.json
+data/index.json
+data/metrics/*
+!data/metrics/.gitkeep
+products/*
+!products/README.md
+!products/_template/
