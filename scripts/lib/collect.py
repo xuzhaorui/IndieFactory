@@ -223,6 +223,32 @@ def rss_records(feed: str, limit: int) -> list[dict]:
     except ElementTree.ParseError as exc:
         raise CollectError(f"RSS parse failed: {exc}") from exc
 
+    atom_ns = "{http://www.w3.org/2005/Atom}"
+    entries = root.findall(f".//{atom_ns}entry")
+    if entries:
+        records = []
+        for entry in entries:
+            title = _clean(entry.findtext(f"{atom_ns}title") or "")
+            link = ""
+            for node in entry.findall(f"{atom_ns}link"):
+                if node.get("rel") in (None, "alternate"):
+                    link = (node.get("href") or "").strip()
+                    break
+            if not link or not title:
+                continue
+            body = entry.findtext(f"{atom_ns}content") or entry.findtext(f"{atom_ns}summary") or ""
+            records.append(
+                {
+                    "name": title,
+                    "tagline": _clean(body),
+                    "url": link,
+                    "published": (entry.findtext(f"{atom_ns}published") or "").strip(),
+                }
+            )
+            if len(records) >= limit:
+                break
+        return records
+
     records = []
     for item in root.iter("item"):
         link = (item.findtext("link") or "").strip()

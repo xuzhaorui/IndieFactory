@@ -231,6 +231,38 @@ class ScoringTest(unittest.TestCase):
         result = scoring.evaluate(dossier, RUBRIC)
         self.assertIn("gate:unit_economics:missing-inputs:paid_rate", result["blockers"])
 
+    def test_compliance_unknown_blocks(self):
+        dossier = make_dossier()
+        dossier["china"]["compliance"]["status"] = "unknown"
+        result = scoring.evaluate(dossier, RUBRIC)
+        self.assertIn("gate:compliance:unknown", result["blockers"])
+
+    def test_compliance_blocked_is_veto(self):
+        dossier = make_dossier()
+        dossier["china"]["compliance"]["status"] = "blocked"
+        result = scoring.evaluate(dossier, RUBRIC)
+        self.assertEqual(result["verdict"], "reject")
+        self.assertIn("veto:compliance:blocked", result["vetoes"])
+
+    def test_free_alternative_is_veto(self):
+        dossier = make_dossier()
+        dossier["china"]["free_alternative_sufficient"] = True
+        result = scoring.evaluate(dossier, RUBRIC)
+        self.assertIn("veto:free_alternative:sufficient", result["vetoes"])
+
+    def test_negative_unit_economics_is_veto(self):
+        dossier = make_dossier()
+        dossier["unit_economics"]["ai_cost_cny_per_active_month"] = 1.0
+        result = scoring.evaluate(dossier, RUBRIC)
+        self.assertEqual(result["verdict"], "reject")
+        self.assertIn("veto:unit_economics:negative", result["vetoes"])
+
+    def test_missing_unit_economics_blocks(self):
+        dossier = make_dossier()
+        dossier["unit_economics"]["paid_rate"] = None
+        result = scoring.evaluate(dossier, RUBRIC)
+        self.assertIn("gate:unit_economics:missing-inputs:paid_rate", result["blockers"])
+
     def test_thresholds_select_watch_and_reject(self):
         watch = make_dossier()
         watch["score"]["dimensions"] = {

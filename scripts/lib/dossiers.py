@@ -53,14 +53,23 @@ def slugify(name: str) -> str:
 
 
 def canonical_url(url: str) -> str:
-    from urllib.parse import urlsplit
+    from urllib.parse import parse_qsl, urlencode, urlsplit
 
     parts = urlsplit(url.strip())
     host = parts.netloc.lower()
     if host.startswith("www."):
         host = host[4:]
     path = parts.path.rstrip("/")
-    return f"{parts.scheme.lower()}://{host}{path}".rstrip("/") or url.strip().lower()
+    tracking = {"ref", "source", "spm_id_from", "fbclid", "gclid", "xsec_source", "share_from"}
+    query = urlencode(
+        sorted(
+            (key, value)
+            for key, value in parse_qsl(parts.query, keep_blank_values=True)
+            if not key.lower().startswith("utm_") and key.lower() not in tracking
+        )
+    )
+    base = f"{parts.scheme.lower()}://{host}{path}".rstrip("/") or url.strip().lower()
+    return f"{base}?{query}" if query else base
 
 
 def make_id(name: str, url: str) -> str:
