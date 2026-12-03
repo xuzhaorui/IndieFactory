@@ -231,38 +231,6 @@ class ScoringTest(unittest.TestCase):
         result = scoring.evaluate(dossier, RUBRIC)
         self.assertIn("gate:unit_economics:missing-inputs:paid_rate", result["blockers"])
 
-    def test_compliance_unknown_blocks(self):
-        dossier = make_dossier()
-        dossier["china"]["compliance"]["status"] = "unknown"
-        result = scoring.evaluate(dossier, RUBRIC)
-        self.assertIn("gate:compliance:unknown", result["blockers"])
-
-    def test_compliance_blocked_is_veto(self):
-        dossier = make_dossier()
-        dossier["china"]["compliance"]["status"] = "blocked"
-        result = scoring.evaluate(dossier, RUBRIC)
-        self.assertEqual(result["verdict"], "reject")
-        self.assertIn("veto:compliance:blocked", result["vetoes"])
-
-    def test_free_alternative_is_veto(self):
-        dossier = make_dossier()
-        dossier["china"]["free_alternative_sufficient"] = True
-        result = scoring.evaluate(dossier, RUBRIC)
-        self.assertIn("veto:free_alternative:sufficient", result["vetoes"])
-
-    def test_negative_unit_economics_is_veto(self):
-        dossier = make_dossier()
-        dossier["unit_economics"]["ai_cost_cny_per_active_month"] = 1.0
-        result = scoring.evaluate(dossier, RUBRIC)
-        self.assertEqual(result["verdict"], "reject")
-        self.assertIn("veto:unit_economics:negative", result["vetoes"])
-
-    def test_missing_unit_economics_blocks(self):
-        dossier = make_dossier()
-        dossier["unit_economics"]["paid_rate"] = None
-        result = scoring.evaluate(dossier, RUBRIC)
-        self.assertIn("gate:unit_economics:missing-inputs:paid_rate", result["blockers"])
-
     def test_thresholds_select_watch_and_reject(self):
         watch = make_dossier()
         watch["score"]["dimensions"] = {
@@ -551,3 +519,22 @@ class PrivacyTest(unittest.TestCase):
         self.assertFalse(privacy.is_private("products/README.md"))
         self.assertFalse(privacy.is_private("products/_template/product.yaml"))
         self.assertFalse(privacy.is_private("scripts/factory.py"))
+
+
+class CanonicalUrlTest(unittest.TestCase):
+    def test_tracking_removed_but_meaningful_query_kept(self):
+        from lib.dossiers import canonical_url
+
+        a = canonical_url("https://www.example.com/path/?utm_source=x&ref=ph&keyword=%E6%8B%B3%E5%87%BB")
+        b = canonical_url("https://example.com/path?keyword=%E6%8B%B3%E5%87%BB")
+        self.assertEqual(a, b)
+        self.assertIn("keyword=", a)
+        self.assertNotIn("utm_source", a)
+        self.assertNotIn("ref=", a)
+
+    def test_different_search_queries_are_distinct(self):
+        from lib.dossiers import canonical_url
+
+        a = canonical_url("https://www.xiaohongshu.com/search_result?keyword=a")
+        b = canonical_url("https://www.xiaohongshu.com/search_result?keyword=b")
+        self.assertNotEqual(a, b)
