@@ -1,0 +1,20 @@
+name: weekly-review
+cadence: weekly
+goal: 用真实数据决定放大、维持或淘汰，并校准评分权重
+steps:
+  - id: metrics
+    skill: business-review
+    action: 拉取 UV、留存、付费、广告、AI 成本，填入本周复盘
+    output: data/metrics/<slug>/<YYYY-MM>.md
+  - id: attribute
+    skill: business-review
+    action: 对比上周，标出变化最大的两个指标并归因
+  - id: decide
+    skill: business-review
+    action: 每个在营产品给出放大、维持或淘汰
+  - id: calibrate
+    action: 每 10 个真实样本回看 config/scoring.yaml 的权重与阈值
+    output: 评审记录写入 data/metrics/calibration.md
+gates:
+  - 数据缺失写缺失，不估算
+  - 淘汰需写明触发条件与可复用资产

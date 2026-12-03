@@ -1,0 +1,9 @@
+# 单品注册模板：复制到 config/projects.yaml 的 products 列表
+slug: example
+name: 示例产品
+repo: git@github.com:you/example.git
+appid: wx0000000000000000
+category: ai-emotion
+monetization: [membership]
+status: planning
+launched_at: null

@@ -1,0 +1,132 @@
+{
+  "schema": "indie-factory/dossier@1",
+  "id": "mood-journal-1a2b3c",
+  "name": "Mood Journal",
+  "url": "https://example.com/mood",
+  "source": "producthunt",
+  "first_seen": "2026-12-03",
+  "stage": "researched",
+  "product": {
+    "tagline": "AI mood journal that explains why you feel off",
+    "category": "ai-emotion",
+    "pricing": [
+      {
+        "model": "subscription",
+        "price": 9,
+        "currency": "USD",
+        "period": "month"
+      }
+    ],
+    "traction": {
+      "votes": 412,
+      "comments": 38
+    },
+    "flags": [],
+    "evidence": [
+      {
+        "kind": "pricing-page",
+        "url": "https://example.com/pricing",
+        "quote": "$9/month, free plan limited to 3 entries per week",
+        "observed_at": "2026-12-03",
+        "strength": "strong"
+      }
+    ]
+  },
+  "china": {
+    "demand_signals": [
+      {
+        "platform": "xiaohongshu",
+        "url": "https://www.xiaohongshu.com/explore/example1",
+        "quote": "每次写完日记还是不知道自己在难过什么，有没有能分析情绪的",
+        "observed_at": "2026-12-03"
+      },
+      {
+        "platform": "wechat-search",
+        "url": "https://example.com/wechat/example2",
+        "quote": "情绪日记小程序 推荐",
+        "observed_at": "2026-12-03"
+      },
+      {
+        "platform": "douyin",
+        "url": "https://example.com/douyin/example3",
+        "quote": "评论区追问在哪能测自己的情绪周期",
+        "observed_at": "2026-12-03"
+      }
+    ],
+    "competitors": [
+      {
+        "name": "某情绪日记",
+        "url": "https://example.com/competitor-a",
+        "pricing": "免费 + 19.9 元/月会员",
+        "gap": "只做记录，没有情绪归因和周期报告"
+      },
+      {
+        "name": "某冥想 App",
+        "url": "https://example.com/competitor-b",
+        "pricing": "订阅制",
+        "gap": "内容是通用音频，不做个人情绪分析"
+      }
+    ],
+    "localization": {
+      "wedge": "不做通用日记，只做「今天为什么烦」的三句话归因",
+      "paywall": "免费 3 次/周，会员解锁周期报告",
+      "distribution": "小红书情绪话题笔记 + 微信搜一搜「情绪日记」"
+    }
+  },
+  "score": {
+    "rubric_version": "2026-12-01",
+    "dimensions": {
+      "overseas_paid_proof": {
+        "score": 85,
+        "reason": "定价页 $9/mo 且付费墙真实，评论区 3 人自述已订阅"
+      },
+      "china_demand": {
+        "score": 80,
+        "reason": "小红书 2 条明确求推荐，抖音评论追问，痛点同源"
+      },
+      "acquisition": {
+        "score": 85,
+        "reason": "情绪话题在小红书有现成流量，结果页适合截图分享"
+      },
+      "margin": {
+        "score": 75,
+        "reason": "单次推理约 0.02 元，9.9 元会员覆盖成本"
+      },
+      "dev_cost": {
+        "score": 85,
+        "reason": "单页输入 + 一次模型调用 + 结果页，1 天可交付"
+      },
+      "retention": {
+        "score": 80,
+        "reason": "每周多次记录，周期报告提供回访理由"
+      }
+    },
+    "total": 82.0,
+    "verdict": "candidate",
+    "blockers": [],
+    "computed_at": "2026-12-03"
+  },
+  "decision": {
+    "status": "pending",
+    "by": null,
+    "at": null,
+    "note": "等人工确认是否开发"
+  },
+  "history": [
+    {
+      "at": "2026-12-03",
+      "stage": "discovered",
+      "note": "source=producthunt"
+    },
+    {
+      "at": "2026-12-03",
+      "stage": "validated",
+      "note": "定价页与评论区付费证据"
+    },
+    {
+      "at": "2026-12-03",
+      "stage": "researched",
+      "note": "3 条需求信号 + 2 个竞品缺口"
+    }
+  ]
+}

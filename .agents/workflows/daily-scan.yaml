@@ -1,0 +1,32 @@
+name: daily-scan
+cadence: daily
+goal: 每天产出一份可验证的商机排行，不写业务代码、不投放
+steps:
+  - id: collect
+    skill: opportunity-discovery
+    run: python3 scripts/factory.py collect --source producthunt --days 2 --limit 20
+    artifact: data/opportunities/<today>.json
+    fallback: python3 scripts/factory.py collect --source manual
+  - id: triage
+    skill: opportunity-discovery
+    action: 按 SKILL.md 初筛，排除 excluded 标记，补齐 product.pricing
+  - id: verify
+    skill: revenue-validation
+    action: 对前 5 名补 product.evidence，只收 medium 以上证据
+    artifact: data/opportunities/<id>.json
+  - id: research
+    skill: market-research
+    action: 对通过验证的前 3 名补 china.demand_signals、china.competitors、china.localization
+  - id: score
+    skill: opportunity-scoring
+    run: python3 scripts/factory.py score --all
+    artifact: data/metrics/ranking-<today>.md
+  - id: report
+    action: 汇报 3 条推荐、每条最缺的证据、建议动作
+gates:
+  - 无 medium 付费证据不进调研
+  - 竞品 gap 为空不计分
+  - 当日产物必须落盘
+human_checkpoints:
+  - 是否开发：由人确认 decision.status
+  - 是否投放：未验证付费前一律不投

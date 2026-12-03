@@ -1,0 +1,28 @@
+# 商业价值评分：权重、阈值、闸门的唯一来源。
+# 权重之和必须为 100，factory.py check 会校验。
+# 维度定义与 0/50/100 分锚点见 .agents/skills/opportunity-scoring/references/rubric.md
+version: "2026-12-01"
+
+weights:
+  overseas_paid_proof: 25   # 海外付费真实性
+  china_demand: 25          # 国内需求强度
+  acquisition: 20           # 国内获客难度（分越高越容易）
+  margin: 15                # 商业利润空间
+  dev_cost: 10              # 开发成本（分越高越便宜）
+  retention: 5              # 重复使用/主动分享动力
+
+thresholds:
+  candidate: 80             # >= 进入候选开发
+  watch: 60                 # >= 继续观察，否则淘汰
+
+gates:
+  # 付费证据：至少一条 kind 命中且强度达标，且必须带 URL
+  required_evidence_kinds: [revenue, pricing-page]
+  min_evidence_strength: medium
+  # 国内需求：小红书/微信搜一搜/抖音等平台的真实信号条数
+  min_demand_signals: 3
+  # 竞争：至少 2 个竞品，且每个都写明差异化缺口
+  min_competitors: 2
+  require_competitor_gap: true
+  # 定价必须已知，否则无法判断利润空间
+  require_pricing: true

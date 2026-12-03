@@ -1,0 +1,25 @@
+# 商机信息源。collect 只使用这里声明的入口。
+version: "2026-12-01"
+
+producthunt:
+  api: https://api.producthunt.com/v2/api/graphql
+  token_env: PH_API_TOKEN
+  rss: https://www.producthunt.com/feed
+  default_days: 7
+  default_limit: 20
+
+manual:
+  inbox: data/inbox
+
+# 关键词归类，命中即写入 product.category；全部未命中为 unknown
+category_hints:
+  ai-emotion: [emotion, mood, journal, therapy, feeling, sentiment, mental]
+  ai-photo: [photo, image, avatar, headshot, portrait, sticker, wallpaper]
+  ai-resume: [resume, cv, cover letter, interview, career, job]
+  ai-social-reply: [reply, dm, message, dating, chat, flirting, texting]
+  ai-office: [invoice, contract, pdf, spreadsheet, meeting, email, doc]
+  ai-quiz: [quiz, test, personality, mbti, fortune, tarot]
+
+# 命中即打上 excluded:<keyword> 标记，初筛阶段直接排除
+exclusions:
+  keywords: [hardware, 3d print, marketplace, enterprise sales, api only, open source]

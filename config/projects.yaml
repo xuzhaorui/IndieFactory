@@ -1,0 +1,16 @@
+# 产品仓库注册表。每个产品一个独立 Git 仓库，本文件只记录入口与状态。
+# status: planning | building | review | released | growing | retired
+version: "2026-12-01"
+
+products: []
+
+# 示例（取消注释后按需填写）：
+# products:
+#   - slug: mood-diary
+#     name: 心情日记
+#     repo: git@github.com:you/mood-diary-miniapp.git
+#     appid: wx0000000000000000
+#     category: ai-emotion
+#     monetization: [ads, membership]
+#     status: released
+#     launched_at: "2026-01-15"

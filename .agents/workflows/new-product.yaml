@@ -1,0 +1,29 @@
+name: new-product
+trigger: 人工确认某个 candidate 商机开始开发
+goal: 从 PRD 到上线首周数据，全程留痕
+steps:
+  - id: prd
+    skill: product-design
+    output: products/<slug>/PRD.md
+    gate: 三问可答、合规四项有结论
+  - id: approve
+    action: 人工将 decision.status 置为 approved 并回复开工
+    gate: 未批准不得建仓
+  - id: build
+    skill: product-development
+    output: 独立仓库可提审 MVP
+    gate: 核心链路与付费链路真机通过
+  - id: register
+    action: 在 config/projects.yaml 注册仓库、AppID、变现方式
+  - id: release
+    skill: product-release
+    gate: 主体、类目、备案、隐私、内容安全、支付全部核对
+  - id: growth
+    skill: growth-marketing
+    gate: 首周 100 UV 且可归因
+  - id: review
+    skill: business-review
+    cadence: weekly
+gates:
+  - 任一 gate 未过，回退到上一阶段，不并行推进
+  - 同时在建产品不超过 2 个

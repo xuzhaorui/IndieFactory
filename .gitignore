@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.DS_Store
+
+# 手动导入的原始导出文件不入库，只入库规范化后的档案
+data/inbox/*.json
+!data/inbox/.gitkeep
