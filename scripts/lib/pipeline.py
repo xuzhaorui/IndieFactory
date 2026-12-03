@@ -9,7 +9,7 @@ from . import dossiers, scoring
 TRANSITIONS = {
     "discovered": {"validated", "rejected"},
     "validated": {"researched", "rejected"},
-    "researched": {"scored", "rejected"},
+    "researched": {"scored", "validated", "rejected"},
     "scored": {"experiment", "rejected", "retired"},
     "experiment": {"planned", "rejected", "retired"},
     "planned": {"building", "rejected", "retired"},
