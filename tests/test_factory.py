@@ -231,38 +231,6 @@ class ScoringTest(unittest.TestCase):
         result = scoring.evaluate(dossier, RUBRIC)
         self.assertIn("gate:unit_economics:missing-inputs:paid_rate", result["blockers"])
 
-    def test_compliance_unknown_blocks(self):
-        dossier = make_dossier()
-        dossier["china"]["compliance"]["status"] = "unknown"
-        result = scoring.evaluate(dossier, RUBRIC)
-        self.assertIn("gate:compliance:unknown", result["blockers"])
-
-    def test_compliance_blocked_is_veto(self):
-        dossier = make_dossier()
-        dossier["china"]["compliance"]["status"] = "blocked"
-        result = scoring.evaluate(dossier, RUBRIC)
-        self.assertEqual(result["verdict"], "reject")
-        self.assertIn("veto:compliance:blocked", result["vetoes"])
-
-    def test_free_alternative_is_veto(self):
-        dossier = make_dossier()
-        dossier["china"]["free_alternative_sufficient"] = True
-        result = scoring.evaluate(dossier, RUBRIC)
-        self.assertIn("veto:free_alternative:sufficient", result["vetoes"])
-
-    def test_negative_unit_economics_is_veto(self):
-        dossier = make_dossier()
-        dossier["unit_economics"]["ai_cost_cny_per_active_month"] = 1.0
-        result = scoring.evaluate(dossier, RUBRIC)
-        self.assertEqual(result["verdict"], "reject")
-        self.assertIn("veto:unit_economics:negative", result["vetoes"])
-
-    def test_missing_unit_economics_blocks(self):
-        dossier = make_dossier()
-        dossier["unit_economics"]["paid_rate"] = None
-        result = scoring.evaluate(dossier, RUBRIC)
-        self.assertIn("gate:unit_economics:missing-inputs:paid_rate", result["blockers"])
-
     def test_thresholds_select_watch_and_reject(self):
         watch = make_dossier()
         watch["score"]["dimensions"] = {
@@ -349,8 +317,17 @@ class PipelineTest(unittest.TestCase):
         pipeline.advance(self.store, dossier, "experiment", RUBRIC, "2026-12-03")
 
         dossier = self.store.load(dossier["id"])
+        evidence = [
+            {
+                "kind": "price_accept" if i < 4 else "intent",
+                "url": f"https://xhs.example/exp/{i}",
+                "quote": "9块9可以" if i < 4 else "在哪用",
+                "observed_at": "2026-12-06",
+            }
+            for i in range(20)
+        ]
         dossier["experiment"].update(
-            {"result": "passed", "intent_signals": 20, "price_accepts": 8, "channel": "xiaohongshu"}
+            {"result": "passed", "intent_signals": 20, "price_accepts": 4, "channel": "xiaohongshu", "evidence": evidence}
         )
         self.store.save(dossier)
         dossier = self.store.load(dossier["id"])
@@ -376,8 +353,10 @@ class PipelineTest(unittest.TestCase):
         with self.assertRaises(pipeline.PipelineError):
             pipeline.advance(self.store, dossier, "planned", RUBRIC, "2026-12-03")
 
-    def test_approval_requires_candidate(self):
-        dossier = self._save(make_dossier())
+    def test_approval_recomputes_and_requires_candidate(self):
+        dossier = make_dossier()
+        dossier["product"]["evidence"] = []
+        dossier = self._save(dossier)
         with self.assertRaises(pipeline.PipelineError):
             pipeline.decide(self.store, dossier, "approved", "owner", "ok", "2026-12-03")
 
@@ -460,3 +439,83 @@ class WorkflowTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ExperimentStatsTest(unittest.TestCase):
+    def test_counts_are_derived_from_unique_evidence(self):
+        experiment = {
+            "evidence": [
+                {"kind": "intent", "url": "https://x.example/1", "quote": "a", "observed_at": "2026-12-03"},
+                {"kind": "intent", "url": "https://x.example/1?ref=z", "quote": "b", "observed_at": "2026-12-03"},
+                {"kind": "price_accept", "url": "https://x.example/2", "quote": "c", "observed_at": "2026-12-03"},
+            ]
+        }
+        stats = dossiers.experiment_stats(experiment)
+        self.assertEqual(stats["intents"], 2)
+        self.assertEqual(stats["accepts"], 1)
+        self.assertAlmostEqual(stats["price_accept_rate"], 0.5)
+
+    def test_manual_counters_do_not_pass_gate(self):
+        rubric = RUBRIC
+        dossier = make_dossier()
+        dossier["stage"] = "experiment"
+        dossier["score"]["verdict"] = "candidate"
+        dossier["score"]["computed_at"] = "2026-12-03"
+        dossier["experiment"].update({"result": "passed", "intent_signals": 20, "price_accepts": 8})
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            shutil.copytree(ROOT / "config", root / "config")
+            store = Store(root)
+            store.ensure()
+            store.save(dossier)
+            loaded = store.load(dossier["id"])
+            with self.assertRaises(pipeline.PipelineError):
+                pipeline.advance(store, loaded, "planned", rubric, "2026-12-03")
+
+
+class FreshGateTest(unittest.TestCase):
+    def test_removing_evidence_after_scoring_blocks_advance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            shutil.copytree(ROOT / "config", root / "config")
+            store = Store(root)
+            store.ensure()
+            dossier = make_dossier()
+            dossier["stage"] = "scored"
+            store.save(dossier)
+            rows = scoring.score_all(store, RUBRIC, "2026-12-03")
+            self.assertEqual(rows[0]["verdict"], "candidate")
+
+            dossier = store.load(dossier["id"])
+            dossier["product"]["evidence"] = []
+            store.save(dossier)
+            dossier = store.load(dossier["id"])
+            with self.assertRaises(pipeline.PipelineError) as ctx:
+                pipeline.advance(store, dossier, "experiment", RUBRIC, "2026-12-03")
+            self.assertIn("pending", str(ctx.exception))
+
+
+class RankingScopeTest(unittest.TestCase):
+    def test_archived_products_do_not_enter_candidate_list(self):
+        rows = [
+            {"id": "a", "name": "Active", "url": "https://a.example", "stage": "experiment", "category": "ai-emotion", "total": 90.0, "verdict": "candidate", "blockers": [], "vetoes": [], "decision": "pending", "updated": "2026-12-03"},
+            {"id": "b", "name": "Live", "url": "https://b.example", "stage": "released", "category": "ai-photo", "total": 88.0, "verdict": "candidate", "blockers": [], "vetoes": [], "decision": "approved", "updated": "2026-12-03"},
+        ]
+        text = report.render_ranking(rows, "2026-12-03")
+        confirm = text.split("## 待人工确认", 1)[1].split("##", 1)[0]
+        self.assertIn("Active", confirm)
+        self.assertNotIn("Live", confirm)
+        self.assertIn("已上线 / 归档", text)
+
+
+class PrivacyTest(unittest.TestCase):
+    def test_private_paths(self):
+        from lib import privacy
+
+        self.assertTrue(privacy.is_private("data/opportunities/x.json"))
+        self.assertTrue(privacy.is_private("data/metrics/ranking-2026-12-03.md"))
+        self.assertTrue(privacy.is_private("products/mood/PRD.md"))
+        self.assertFalse(privacy.is_private("data/opportunities/.gitkeep"))
+        self.assertFalse(privacy.is_private("products/README.md"))
+        self.assertFalse(privacy.is_private("products/_template/product.yaml"))
+        self.assertFalse(privacy.is_private("scripts/factory.py"))

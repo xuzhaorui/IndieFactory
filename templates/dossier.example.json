@@ -134,9 +134,9 @@
     "started_at": "2026-12-04",
     "ended_at": "2026-12-10",
     "reach": 800,
-    "intent_signals": 14,
-    "price_accepts": 5,
-    "notes": "演示型笔记带来主要意向",
+    "intent_signals": 10,
+    "price_accepts": 2,
+    "notes": "10 条意向，其中 2 条明确接受 9.9",
     "evidence": [
       {
         "kind": "price_accept",
